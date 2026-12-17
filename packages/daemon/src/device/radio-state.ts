@@ -1,6 +1,6 @@
 import { RADIO_RESPONSE_WINDOW_MS } from "./raw-probe.js";
 
-import type { ConnectionFacts } from "./device-manager.js";
+import type { ConnectionFacts } from "./responding-tracker.js";
 
 export type RadioState = "not-held" | "no-request" | "answered" | "waiting" | "silent";
 

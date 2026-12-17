@@ -6,7 +6,6 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 
-import { formatNodeId } from "@foreman/shared";
 import { MeshDevice, Types } from "@meshtastic/core";
 import { TransportNodeSerial } from "@meshtastic/transport-node-serial";
 
@@ -19,19 +18,12 @@ import {
   applyConfigSection as applyConfigurationSection,
   emitDeviceConfig,
   getDeviceConfig as readDeviceConfig,
-  handleChannelPacket,
-  handleConfigPacket,
-  handleModuleConfigPacket,
 } from "./configuration-handler.js";
-import { adaptNodeInfo, adaptPosition, adaptTelemetry } from "./meshtastic-adapter.js";
-import { handleMessage } from "./message-handler.js";
-import { handleNodeInfo, handlePosition } from "./node-update-handler.js";
+import { GpsTracker } from "./gps-tracker.js";
+import { attachMeshEvents, type MeshEventContext } from "./mesh-events.js";
 import { openSerialTransport } from "./open-serial-transport.js";
-import { radioState } from "./radio-state.js";
-import { handleRawPacket } from "./raw-packet-handler.js";
-import { RADIO_RESPONSE_WINDOW_MS, runRawProbe } from "./raw-probe.js";
-import { handleTelemetry } from "./telemetry-handler.js";
-import { handleTraceroutePacket } from "./traceroute-handler.js";
+import { runRawProbe } from "./raw-probe.js";
+import { RespondingTracker, type ConnectionFacts } from "./responding-tracker.js";
 
 import type { DaemonConfig } from "../config.js";
 import type { MqttGateway } from "../mqtt/gateway.js";
@@ -45,6 +37,9 @@ import type {
   RawProbeResult,
 } from "@foreman/shared";
 
+export type { ConnectionFacts } from "./responding-tracker.js";
+export { gpsStoppedArrivingLimitMs } from "./gps-tracker.js";
+
 export interface ConnectedDevice {
   id: string;
   port: string;
@@ -52,27 +47,6 @@ export interface ConnectedDevice {
   connectedAt: string;
   meshDevice: MeshDevice;
   transport: TransportNodeSerial;
-}
-
-/** What the daemon knows about a device's latest connection (CONTRACT-013). */
-export interface ConnectionFacts {
-  portHeld: boolean;
-  phase: "held" | "connecting" | "backoff" | "released";
-  lastFrameAt: string | null;
-  framesThisConnection: number;
-  lastConfigRequestAt: string | null;
-  /** The first config request with no frame since. Repeat requests do not move it. */
-  unansweredSinceAt: string | null;
-  configured: boolean;
-}
-
-/** Per-connection counters. A new connection gets a new object, so late frames cannot touch it. */
-interface ConnectionStats {
-  lastFrameMs: number | null;
-  frames: number;
-  lastConfigRequestMs: number | null;
-  unansweredSinceMs: number | null;
-  configured: boolean;
 }
 
 /** One running connect(). Cancelling it stops it acting on the device or keeping the port. */
@@ -202,8 +176,6 @@ export class DeviceManager extends EventEmitter {
   private reconnectTargets = new Map<string, ReconnectTarget>();
   /** Every connect() still running. */
   private connectAttempts = new Set<ConnectAttempt>();
-  /** Stats for each device's latest connection. Kept after it ends, for diagnostics. */
-  private connectionStats = new Map<string, ConnectionStats>();
   /** Raw probes in progress, by device. */
   private activeProbes = new Map<string, ActiveProbe>();
   private mqttGateway: MqttGateway | null = null;
@@ -216,14 +188,10 @@ export class DeviceManager extends EventEmitter {
   private myNodeIds = new Map<string, number>();
   /** Most recent battery level (0–100) for each device */
   private batteryLevels = new Map<string, number>();
-  /** Devices that have sent a valid GPS fix this session */
-  private gpsTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private gpsFailed = new Set<string>();
-  private gpsLastFix = new Map<string, number>();
-  private gpsSettings = new Map<string, { gpsMode: number; positionBroadcastSecs: number }>();
-  private gpsAcquired = new Set<string>();
-  /** Latest GPS detail per device */
-  private gpsDetails = new Map<string, GpsDetail>();
+  /** The radio's own GPS: fixes, settings and the no-fix timer. */
+  private gps: GpsTracker;
+  /** Whether each radio answers requests: frame counters and the response-window timer. */
+  private responding: RespondingTracker;
   /**
    * Copy of each device's saved versions, so the synchronous _emitStatus can send
    * them. Unlike the session state above it survives a disconnect, because a
@@ -234,8 +202,6 @@ export class DeviceManager extends EventEmitter {
   private reportedVersions = new Map<string, ReportedVersions>();
   /** Latest status event per device. See _syncResponding. */
   private reportedStatus = new Map<string, ReportedStatus>();
-  /** One per device with an unanswered request. Fires when its response window ends. */
-  private respondingTimers = new Map<string, NodeJS.Timeout>();
   /** Correlates packetId → replyId for in-flight text packets between onMeshPacket and onMessagePacket */
   private pendingReplyIds = new Map<number, number>();
 
@@ -244,6 +210,17 @@ export class DeviceManager extends EventEmitter {
     private readonly config: Pick<DaemonConfig, "bot" | "gpsFixTimeoutMinutes">,
   ) {
     super();
+    this.gps = new GpsTracker({
+      fixTimeoutMinutes: config.gpsFixTimeoutMinutes,
+      getConnectedAt: (deviceId) => this.devices.get(deviceId)?.connectedAt,
+      isShuttingDown: () => this.shuttingDown,
+      onFailedChange: (deviceId) => this._emitCurrentStatus(deviceId),
+    });
+    this.responding = new RespondingTracker({
+      getPhase: (deviceId) => this._connectionPhase(deviceId),
+      isShuttingDown: () => this.shuttingDown,
+      onCheck: (deviceId, notResponding) => this._onRespondingCheck(deviceId, notResponding),
+    });
   }
 
   setMqttGateway(gateway: MqttGateway): void {
@@ -389,297 +366,12 @@ export class DeviceManager extends EventEmitter {
       transport: openedTransport,
     };
     this.devices.set(id, device);
-    const stats: ConnectionStats = {
-      lastFrameMs: null,
-      frames: 0,
-      lastConfigRequestMs: null,
-      unansweredSinceMs: null,
-      configured: false,
-    };
-    this.connectionStats.set(id, stats);
+    const stats = this.responding.startConnection(id);
     await this.db.query("UPDATE devices SET last_seen = $1 WHERE id = $2", [connectedAt, id]);
     stopIfCancelled();
 
-    // Subscribe to all relevant events
-    meshDevice.events.onMessagePacket.subscribe((pkt: Types.PacketMetadata<string>) => {
-      handleMessage(
-        {
-          db: this.db,
-          emit: (event) => this.emit("event", event),
-          botEnabled: this.config.bot.enabled,
-          pendingReplyIds: this.pendingReplyIds,
-          getMeshDevice: (deviceId) => this.devices.get(deviceId)?.meshDevice,
-          getMyNodeId: (deviceId) => this.myNodeIds.get(deviceId),
-        },
-        id,
-        pkt,
-      ).catch((err) =>
-        log.error(
-          { deviceId: id, packetId: pkt.id, operation: "handle-message", err },
-          "message handling failed",
-        ),
-      );
-    });
-
-    // Protobuf types come from @meshtastic/protobufs which is bundled into core;
-    // using `any` here since the package isn't separately resolvable by TypeScript.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    meshDevice.events.onMeshPacket.subscribe((pkt: any) => {
-      handleRawPacket(
-        {
-          db: this.db,
-          emit: (event) => this.emit("event", event),
-          pendingReplyIds: this.pendingReplyIds,
-          getMyNodeId: (deviceId) => this.myNodeIds.get(deviceId),
-          setLastPacketMs: (deviceId, value) => this.lastPacketMs.set(deviceId, value),
-        },
-        id,
-        pkt,
-      ).catch((err) =>
-        log.error(
-          { deviceId: id, packetId: pkt.id, operation: "handle-raw-packet", err },
-          "raw packet handling failed",
-        ),
-      );
-    });
-
-    meshDevice.events.onNodeInfoPacket.subscribe((rawNodeInfo: unknown) => {
-      const nodeInfo = adaptNodeInfo(rawNodeInfo);
-      if (nodeInfo === null) {
-        log.warn(
-          { deviceId: id, operation: "validate-node-info" },
-          "rejected malformed nodeInfo packet",
-        );
-        return;
-      }
-      handleNodeInfo(
-        { db: this.db, emit: (event) => this.emit("event", event) },
-        id,
-        nodeInfo,
-      ).catch((err) =>
-        log.error(
-          { deviceId: id, operation: "handle-node-info", err },
-          "node info handling failed",
-        ),
-      );
-    });
-
-    meshDevice.events.onPositionPacket.subscribe((rawPacket: unknown) => {
-      const raw = rawPacket as { from?: number; data?: Record<string, number> };
-      if (this.devices.get(id) !== device) return;
-      if (raw.from === this.myNodeIds.get(id) && raw.data) {
-        const pos = raw.data;
-        if (pos.latitudeI && pos.longitudeI && [2, 3].includes(pos.locationSource)) {
-          this.gpsAcquired.add(id);
-          this.gpsLastFix.set(id, Date.now());
-          this.gpsDetails.set(id, {
-            latitude: pos.latitudeI / 1e7,
-            longitude: pos.longitudeI / 1e7,
-            altitude: pos.altitude ?? null,
-            satsInView: pos.satsInView || null,
-            fixType: pos.fixType || null,
-            fixQuality: pos.fixQuality || null,
-            pdop: pos.PDOP || null,
-            hdop: pos.HDOP || null,
-            locationSource: pos.locationSource,
-            gpsTimestamp: new Date().toISOString(),
-          });
-          const wasFailed = this.gpsFailed.has(id);
-          this._syncGps(id);
-          if (!wasFailed) {
-            const reported = this.reportedStatus.get(id);
-            this._emitStatus(
-              id,
-              device.name,
-              device.port,
-              reported?.status ?? "connected",
-              device.connectedAt,
-            );
-          }
-        }
-        if (pos.latitudeI == null && pos.longitudeI == null) return;
-      }
-      const pkt = adaptPosition(rawPacket);
-      if (pkt === null) {
-        log.warn(
-          { deviceId: id, operation: "validate-position" },
-          "rejected malformed position packet",
-        );
-        return;
-      }
-      handlePosition({ db: this.db, emit: (event) => this.emit("event", event) }, id, pkt).catch(
-        (err) =>
-          log.error(
-            { deviceId: id, operation: "handle-position", err },
-            "position handling failed",
-          ),
-      );
-    });
-
-    meshDevice.events.onDeviceStatus.subscribe((status: Types.DeviceStatusEnum) => {
-      log.info(
-        {
-          deviceId: id,
-          operation: "device-status",
-          status: Types.DeviceStatusEnum[status] ?? status,
-        },
-        "device status changed",
-      );
-      // core also re-requests config by itself when the radio reports a reboot,
-      // and this event is the only sign of that request.
-      if (status === Types.DeviceStatusEnum.DeviceConfiguring) {
-        this._markConfigRequested(id, stats);
-      }
-      if (status === Types.DeviceStatusEnum.DeviceConfigured) stats.configured = true;
-      void this._handleDeviceStatus(id, name, port, openedTransport, status).catch((err) =>
-        log.warn(
-          { deviceId: id, operation: "disconnect-cleanup", err },
-          "disconnect cleanup failed",
-        ),
-      );
-    });
-
-    // Diagnostic: log every FromRadio frame so we know if the stream is alive
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    meshDevice.events.onFromRadio.subscribe((msg: any) => {
-      const hadUnansweredRequest = stats.unansweredSinceMs !== null;
-      stats.lastFrameMs = Date.now();
-      stats.unansweredSinceMs = null;
-      stats.frames += 1;
-      if (hadUnansweredRequest) this._syncResponding(id);
-      const variant = msg?.payloadVariant?.case ?? "unknown";
-      if (variant === "packet") return; // already handled by onMeshPacket
-      if (variant === "fileInfo") {
-        // Device is advertising a file on its local filesystem (map tiles,
-        // ringtones, UI assets, etc.).  Informational only — log and move on.
-        const f = msg.payloadVariant.value;
-        log.info(
-          { deviceId: id, operation: "file-info", fileName: f?.fileName, sizeBytes: f?.sizeBytes },
-          "device file advertised",
-        );
-        return;
-      }
-      log.info({ deviceId: id, operation: "from-radio", variant }, "radio frame received");
-    });
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    meshDevice.events.onQueueStatus.subscribe((status: any) => {
-      log.info(
-        {
-          deviceId: id,
-          packetId: status.meshPacketId,
-          operation: "queue-status",
-          result: status.res,
-          free: status.free,
-          maxLength: status.maxlen,
-        },
-        "queue status received",
-      );
-    });
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    meshDevice.events.onTraceRoutePacket.subscribe((pkt: any) => {
-      handleTraceroutePacket(
-        {
-          db: this.db,
-          emit: (event) => this.emit("event", event),
-          getMyNodeId: (deviceId) => this.myNodeIds.get(deviceId),
-        },
-        id,
-        pkt,
-      ).catch((err) =>
-        log.error(
-          { deviceId: id, packetId: pkt.id, operation: "save-traceroute", err },
-          "traceroute save failed",
-        ),
-      );
-    });
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    meshDevice.events.onDeviceMetadataPacket.subscribe(({ data }: any) => {
-      this._handleMetadata(id, data).catch((err) =>
-        log.error({ deviceId: id, operation: "handle-metadata", err }, "metadata handling failed"),
-      );
-    });
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    meshDevice.events.onConfigPacket.subscribe((pkt: any) => {
-      if (pkt?.payloadVariant?.case === "position" && this.devices.get(id) === device) {
-        this.gpsSettings.set(id, pkt.payloadVariant.value);
-        this._syncGps(id);
-      }
-      handleConfigPacket(this._configurationDeps(), id, name, pkt).catch((err) =>
-        log.error(
-          { deviceId: id, operation: "handle-config-packet", err },
-          "config packet handling failed",
-        ),
-      );
-    });
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    meshDevice.events.onModuleConfigPacket.subscribe((pkt: any) => {
-      handleModuleConfigPacket(this._configurationDeps(), id, name, pkt).catch((err) =>
-        log.error(
-          { deviceId: id, operation: "handle-module-config-packet", err },
-          "module config packet handling failed",
-        ),
-      );
-    });
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    meshDevice.events.onChannelPacket.subscribe((pkt: any) => {
-      handleChannelPacket(this._configurationDeps(), id, name, pkt).catch((err) =>
-        log.error(
-          { deviceId: id, operation: "handle-channel-packet", err },
-          "channel packet handling failed",
-        ),
-      );
-    });
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    meshDevice.events.onMyNodeInfo.subscribe((info: any) => {
-      const nodeNum: number = info?.myNodeNum ?? 0;
-      if (nodeNum !== 0) {
-        this.myNodeIds.set(id, nodeNum);
-        log.info(
-          { deviceId: id, operation: "own-node-info", nodeId: formatNodeId(nodeNum) },
-          "own node info received",
-        );
-      }
-    });
-
-    meshDevice.events.onTelemetryPacket.subscribe((rawPacket: unknown) => {
-      const pkt = adaptTelemetry(rawPacket);
-      if (pkt === null) {
-        log.warn(
-          { deviceId: id, operation: "validate-telemetry" },
-          "rejected malformed telemetry packet",
-        );
-        return;
-      }
-      handleTelemetry(
-        {
-          db: this.db,
-          emit: (event) => this.emit("event", event),
-          getDevice: (deviceId) => this.devices.get(deviceId),
-          getMyNodeId: (deviceId) => this.myNodeIds.get(deviceId),
-          getBatteryLevel: (deviceId) => this.batteryLevels.get(deviceId),
-          setBatteryLevel: (deviceId, level) => this.batteryLevels.set(deviceId, level),
-          hasGpsPosition: (deviceId) => this.gpsAcquired.has(deviceId),
-          getGpsDetail: (deviceId) => this.gpsDetails.get(deviceId),
-          isNotResponding: (deviceId) => this.isNotResponding(deviceId),
-          isGpsFailed: (deviceId) => this.isGpsFailed(deviceId),
-        },
-        id,
-        name,
-        pkt,
-      ).catch((err) =>
-        log.error(
-          { deviceId: id, operation: "handle-telemetry", err },
-          "telemetry handling failed",
-        ),
-      );
-    });
+    // Subscribe to all relevant events before configure, so no reply is missed.
+    attachMeshEvents(this._meshEventContext(), device, stats);
 
     // Attach to MQTT gateway BEFORE configure so it catches onMyNodeInfo/onChannelPacket
     this.mqttGateway?.attachDevice(id, meshDevice);
@@ -755,15 +447,13 @@ export class DeviceManager extends EventEmitter {
     const watchdog = this.watchdogTimers.get(deviceId);
     if (watchdog) clearInterval(watchdog);
     this.watchdogTimers.delete(deviceId);
-    this._stopRespondingTimer(deviceId);
+    this.responding.stop(deviceId);
 
     if (device) {
       this.devices.delete(deviceId);
       this.myNodeIds.delete(deviceId);
       this.batteryLevels.delete(deviceId);
-      this._clearGps(deviceId);
-      this.gpsAcquired.delete(deviceId);
-      this.gpsDetails.delete(deviceId);
+      this.gps.forget(deviceId);
       this.mqttGateway?.detachDevice(deviceId);
       await releaseTransport(device.transport);
     }
@@ -881,29 +571,19 @@ export class DeviceManager extends EventEmitter {
   }
 
   getConnectionFacts(deviceId: string): ConnectionFacts {
-    const stats = this.connectionStats.get(deviceId);
-    const portHeld = this.devices.has(deviceId);
-    let phase: ConnectionFacts["phase"] = "released";
-    if (portHeld) phase = "held";
-    else if (this._activeAttempts(deviceId).length > 0) phase = "connecting";
-    else if (this.reconnectTargets.has(deviceId)) phase = "backoff";
-
-    const toIso = (ms: number | null | undefined) =>
-      ms == null ? null : new Date(ms).toISOString();
-    return {
-      portHeld,
-      phase,
-      lastFrameAt: toIso(stats?.lastFrameMs),
-      framesThisConnection: stats?.frames ?? 0,
-      lastConfigRequestAt: toIso(stats?.lastConfigRequestMs),
-      unansweredSinceAt: toIso(stats?.unansweredSinceMs),
-      configured: stats?.configured ?? false,
-    };
+    return this.responding.getFacts(deviceId);
   }
 
   /** Whether the radio fails the Radio responding check right now (CONTRACT-013). */
   isNotResponding(deviceId: string): boolean {
-    return radioState(this.getConnectionFacts(deviceId), Date.now()) === "silent";
+    return this.responding.isNotResponding(deviceId);
+  }
+
+  private _connectionPhase(deviceId: string): ConnectionFacts["phase"] {
+    if (this.devices.has(deviceId)) return "held";
+    if (this._activeAttempts(deviceId).length > 0) return "connecting";
+    if (this.reconnectTargets.has(deviceId)) return "backoff";
+    return "released";
   }
 
   /**
@@ -913,13 +593,11 @@ export class DeviceManager extends EventEmitter {
    */
   async shutdown(): Promise<void> {
     this.shuttingDown = true;
-    for (const timer of this.gpsTimers.values()) clearTimeout(timer);
-    this.gpsTimers.clear();
+    this.gps.stopAll();
 
     for (const timer of this.watchdogTimers.values()) clearInterval(timer);
     this.watchdogTimers.clear();
-    for (const timer of this.respondingTimers.values()) clearTimeout(timer);
-    this.respondingTimers.clear();
+    this.responding.stopAll();
     for (const timer of this.reconnectTimers.values()) clearTimeout(timer);
     this.reconnectTimers.clear();
     this.reconnectingPorts.clear();
@@ -952,56 +630,15 @@ export class DeviceManager extends EventEmitter {
   }
 
   isGpsFailed(id: string): boolean {
-    return this.gpsFailed.has(id) && !this.isNotResponding(id);
-  }
-
-  private _clearGps(id: string): void {
-    clearTimeout(this.gpsTimers.get(id));
-    this.gpsTimers.delete(id);
-    this.gpsFailed.delete(id);
-    this.gpsLastFix.delete(id);
-    this.gpsSettings.delete(id);
-  }
-
-  private _syncGps(id: string): void {
-    clearTimeout(this.gpsTimers.get(id));
-    this.gpsTimers.delete(id);
-    const device = this.devices.get(id);
-    if (!device || this.shuttingDown) return;
-    const settings = this.gpsSettings.get(id);
-    const last = this.gpsLastFix.get(id);
-    const due =
-      last == null
-        ? Date.parse(device.connectedAt) + (this.config.gpsFixTimeoutMinutes ?? 30) * 60_000
-        : last + gpsStoppedArrivingLimitMs(settings?.positionBroadcastSecs ?? 0);
-    const failed = settings?.gpsMode === 1 && Date.now() >= due;
-    const changed = failed !== this.gpsFailed.has(id);
-    if (failed) this.gpsFailed.add(id);
-    else this.gpsFailed.delete(id);
-    if (settings?.gpsMode === 1 && !failed) {
-      this.gpsTimers.set(
-        id,
-        setTimeout(() => this._syncGps(id), Math.max(1, due - Date.now())),
-      );
-    }
-    if (changed) {
-      const reported = this.reportedStatus.get(id);
-      this._emitStatus(
-        id,
-        device.name,
-        device.port,
-        reported?.status ?? "connected",
-        device.connectedAt,
-      );
-    }
+    return this.gps.hasFailed(id) && !this.isNotResponding(id);
   }
 
   hasGpsPosition(id: string): boolean {
-    return this.gpsAcquired.has(id);
+    return this.gps.hasPosition(id);
   }
 
   getGpsDetail(id: string): GpsDetail | null {
-    return this.gpsDetails.get(id) ?? null;
+    return this.gps.getDetail(id) ?? null;
   }
 
   /** Re-emit current cached GPS position to all WS clients immediately. */
@@ -1073,43 +710,13 @@ export class DeviceManager extends EventEmitter {
   // Private helpers
   // ---------------------------------------------------------------------------
 
-  private _markConfigRequested(deviceId: string, stats: ConnectionStats): void {
-    stats.lastConfigRequestMs = Date.now();
-    stats.configured = false;
-    if (stats.unansweredSinceMs !== null) return;
-    stats.unansweredSinceMs = stats.lastConfigRequestMs;
-    this._syncResponding(deviceId);
-  }
-
-  private _stopRespondingTimer(deviceId: string): void {
-    clearTimeout(this.respondingTimers.get(deviceId));
-    this.respondingTimers.delete(deviceId);
-  }
-
   /**
-   * Keeps clients in step with the Radio responding check. The check can start
-   * failing with no event at all, because time passing is what fails it, so a
-   * timer stands in for that moment. This runs when a request opens the window,
-   * when a frame closes it, and when the timer fires, never once per frame.
-   *
-   * It repeats the last status rather than assuming "connected", because a radio
-   * silent from the start gets here during connect(), while that is "connecting".
+   * Re-sends the status when the Radio responding answer has changed since the
+   * last status event. It repeats the last status rather than assuming
+   * "connected", because a radio silent from the start gets here during
+   * connect(), while that is "connecting".
    */
-  private _syncResponding(deviceId: string): void {
-    this._stopRespondingTimer(deviceId);
-
-    const facts = this.getConnectionFacts(deviceId);
-    const state = radioState(facts, Date.now());
-    if (state === "waiting" && facts.unansweredSinceAt !== null && !this.shuttingDown) {
-      const dueMs = Date.parse(facts.unansweredSinceAt) + RADIO_RESPONSE_WINDOW_MS;
-      // A timer can fire a moment early. This then finds "waiting" and waits again.
-      this.respondingTimers.set(
-        deviceId,
-        setTimeout(() => this._syncResponding(deviceId), Math.max(dueMs - Date.now(), 1)),
-      );
-    }
-
-    const notResponding = state === "silent";
+  private _onRespondingCheck(deviceId: string, notResponding: boolean): void {
     const device = this.devices.get(deviceId);
     const reported = this.reportedStatus.get(deviceId);
     if (!device || !reported || reported.notResponding === notResponding) return;
@@ -1121,6 +728,44 @@ export class DeviceManager extends EventEmitter {
     this._emitStatus(deviceId, device.name, device.port, reported.status, reported.connectedAt);
   }
 
+  /** Re-sends a connected device's last status with fresh details (GPS, versions). */
+  private _emitCurrentStatus(deviceId: string): void {
+    const device = this.devices.get(deviceId);
+    if (!device) return;
+    const reported = this.reportedStatus.get(deviceId);
+    this._emitStatus(
+      deviceId,
+      device.name,
+      device.port,
+      reported?.status ?? "connected",
+      device.connectedAt,
+    );
+  }
+
+  private _meshEventContext(): MeshEventContext {
+    return {
+      db: this.db,
+      emit: (event) => this.emit("event", event),
+      botEnabled: this.config.bot.enabled,
+      pendingReplyIds: this.pendingReplyIds,
+      getDevice: (deviceId) => this.devices.get(deviceId),
+      getMyNodeId: (deviceId) => this.myNodeIds.get(deviceId),
+      setMyNodeId: (deviceId, nodeNum) => this.myNodeIds.set(deviceId, nodeNum),
+      setLastPacketMs: (deviceId, ms) => this.lastPacketMs.set(deviceId, ms),
+      getBatteryLevel: (deviceId) => this.batteryLevels.get(deviceId),
+      setBatteryLevel: (deviceId, level) => this.batteryLevels.set(deviceId, level),
+      isNotResponding: (deviceId) => this.isNotResponding(deviceId),
+      isGpsFailed: (deviceId) => this.isGpsFailed(deviceId),
+      gps: this.gps,
+      responding: this.responding,
+      emitCurrentStatus: (deviceId) => this._emitCurrentStatus(deviceId),
+      handleDeviceStatus: (device, status) =>
+        this._handleDeviceStatus(device.id, device.name, device.port, device.transport, status),
+      handleMetadata: (deviceId, metadata) => this._handleMetadata(deviceId, metadata),
+      configurationDeps: () => this._configurationDeps(),
+    };
+  }
+
   /**
    * Every config request the daemon makes goes through here. core only reports
    * "configuring" on a status change, so repeat requests would otherwise go
@@ -1129,8 +774,7 @@ export class DeviceManager extends EventEmitter {
    * `DeviceConfigured` for that.
    */
   private _requestConfig(deviceId: string, meshDevice: MeshDevice): Promise<number> {
-    const stats = this.connectionStats.get(deviceId);
-    if (stats) this._markConfigRequested(deviceId, stats);
+    this.responding.markConfigRequested(deviceId);
     return meshDevice.configure();
   }
 
@@ -1203,8 +847,8 @@ export class DeviceManager extends EventEmitter {
         hardwareModel: versions?.hardwareModel ?? null,
         firmwareVersion: versions?.firmwareVersion ?? null,
         batteryLevel: this.batteryLevels.get(id) ?? null,
-        hasGpsPosition: this.gpsAcquired.has(id),
-        gpsDetail: this.gpsDetails.get(id) ?? null,
+        hasGpsPosition: this.gps.hasPosition(id),
+        gpsDetail: this.gps.getDetail(id) ?? null,
         ownNodeId: this.myNodeIds.get(id) ?? null,
       },
     };
@@ -1250,13 +894,11 @@ export class DeviceManager extends EventEmitter {
         clearInterval(wt);
         this.watchdogTimers.delete(deviceId);
       }
-      this._stopRespondingTimer(deviceId);
+      this.responding.stop(deviceId);
       this.devices.delete(deviceId);
       this.myNodeIds.delete(deviceId);
       this.batteryLevels.delete(deviceId);
-      this._clearGps(deviceId);
-      this.gpsAcquired.delete(deviceId);
-      this.gpsDetails.delete(deviceId);
+      this.gps.forget(deviceId);
       this.mqttGateway?.detachDevice(deviceId);
       // A connect still waiting on this transport must not report it as connected.
       for (const attempt of this._activeAttempts(deviceId)) attempt.cancel();
@@ -1360,9 +1002,4 @@ export class DeviceManager extends EventEmitter {
       this._emitStatus(deviceId, device.name, device.port, "connected", device.connectedAt);
     }
   }
-}
-
-/** Provisional default awaiting Patrick’s hardware confirmation. */
-export function gpsStoppedArrivingLimitMs(seconds: number): number {
-  return 3 * (seconds > 0 ? seconds : 900) * 1000;
 }

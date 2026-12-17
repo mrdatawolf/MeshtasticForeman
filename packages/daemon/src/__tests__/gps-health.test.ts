@@ -24,12 +24,21 @@ it("times out, recovers, expires again, excludes disabled modes and clears timer
   vi.useFakeTimers();
   const manager = new DeviceManager({} as PGlite, { bot: { enabled: false } });
   // Exercise the timer boundary without opening any transport.
-  const state = manager as unknown as {
+  const internal = manager as unknown as {
     devices: Map<string, unknown>;
-    gpsSettings: Map<string, { gpsMode: number; positionBroadcastSecs: number }>;
-    gpsLastFix: Map<string, number>;
-    _syncGps(id: string): void;
-    _clearGps(id: string): void;
+    gps: {
+      settings: Map<string, { gpsMode: number; positionBroadcastSecs: number }>;
+      lastFix: Map<string, number>;
+      sync(id: string): void;
+      clear(id: string): void;
+    };
+  };
+  const state = {
+    devices: internal.devices,
+    gpsSettings: internal.gps.settings,
+    gpsLastFix: internal.gps.lastFix,
+    _syncGps: (id: string) => internal.gps.sync(id),
+    _clearGps: (id: string) => internal.gps.clear(id),
   };
   state.devices.set("a", { name: "A", port: "mock", connectedAt: new Date().toISOString() });
   state.gpsSettings.set("a", { gpsMode: 1, positionBroadcastSecs: 60 });
