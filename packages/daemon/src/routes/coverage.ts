@@ -1,3 +1,7 @@
+// Serves elevation and viewshed routes with memory and database terrain caches.
+// Zod schemas and sendValidationError validate requests before terrain work.
+// Elevation lookups are batched and retried; propagation uses an effective
+// Earth radius to account for curvature in line-of-sight calculations.
 import { z } from "zod";
 
 import { createLogger } from "../logger.js";

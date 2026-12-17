@@ -1,3 +1,6 @@
+// Coordinates map markers, coverage overlays, traceroutes and proposal editing.
+// MapCanvas and MapControls provide the map UI; terrainApi fetches terrain data.
+// Coverage geometry is shared with coordinateHelpers and coverageMath.
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatNodeId as nodeHex, resolveNodeName } from "@foreman/shared";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";

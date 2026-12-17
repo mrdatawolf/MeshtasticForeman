@@ -1,3 +1,7 @@
+// Owns /ws connections, initial snapshots and client-command dispatch.
+// DeviceManager, MqttGateway and activity/console logs feed event fan-out.
+// Raw packet events go only to subscribed sockets; other events go to all clients.
+// Device operations are delegated to DeviceManager.
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -107,7 +111,8 @@ export async function registerWsRoute(
             id: d.id,
             name: d.name,
             port: d.port,
-            status: live ? ("connected" as const) : ("disconnected" as const),
+            status: deviceManager.getDeviceStatus(d.id),
+            gpsFailed: deviceManager.isGpsFailed(d.id),
             notResponding: deviceManager.isNotResponding(d.id),
             connectedAt: live?.connectedAt ?? null,
             lastSeenAt: live?.connectedAt ?? d.last_seen ?? null,

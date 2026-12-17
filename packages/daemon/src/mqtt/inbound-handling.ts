@@ -1,3 +1,7 @@
+// Decodes inbound MQTT protobuf/JSON traffic and updates observed node data.
+// topic-parsing classifies topics; codec decrypts encrypted payloads.
+// NodePersistence handles node writes, with JSON metadata also written here;
+// broker connection management remains in the gateway and transport modules.
 import { Buffer } from "node:buffer";
 
 import { fromBinary } from "@bufbuild/protobuf";

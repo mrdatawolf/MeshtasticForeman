@@ -1,3 +1,6 @@
+// Presents the sortable mesh/MQTT node list and its expandable details.
+// buildMergedNodes owns merging source records; NodeDetailPanel owns node details.
+// Relative last-heard labels use the shared relativeTime helper.
 import { formatNodeId, resolveNodeName } from "@foreman/shared";
 import { useState, useEffect, Fragment } from "react";
 

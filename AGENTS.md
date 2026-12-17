@@ -1,5 +1,7 @@
 # Agent Operating Instructions
 
+Human contributors: see [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) for the contributor workflow.
+
 Read `CLAUDE.md` first. It is the foundational project handbook. This file adds
 operational detail for agents and does not override it.
 

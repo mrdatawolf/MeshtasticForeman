@@ -46,9 +46,10 @@ pnpm install
 | Command | Purpose |
 |---|---|
 | `pnpm dev` | Run all packages in parallel dev mode |
-| `pnpm build` | Build all workspace packages |
+| `pnpm build` | Type-check daemon/shared; type-check and build web; build docs |
 | `pnpm lint` | Lint all workspace packages |
 | `pnpm format` | Format all workspace packages |
+| `pnpm format:check` | Check formatting without rewriting files |
 | `pnpm test` | Test all workspace packages |
 | `pnpm build:installer` | Build web, bundle the daemon, and produce Electron installers |
 
@@ -61,7 +62,20 @@ run `pnpm build` first, then start only the daemon.
 The application CI workflow (`.github/workflows/ci.yml`) runs on pull requests
 targeting `main`. It installs the pinned pnpm version from the root
 `package.json`, then checks formatting, linting, the build, and tests as separate
-steps. Keep these checks passing before requesting review.
+steps. Before opening a PR, run the same commands in the same order (after
+checking out the code and setting up the pinned pnpm and Node.js 22):
+
+```sh
+pnpm install --frozen-lockfile
+pnpm format:check
+pnpm lint
+pnpm build
+pnpm test
+```
+
+The daemon's `build` script is type-check only (`tsc --noEmit`); it does not
+emit JavaScript. The shared package also type-checks only. The web build runs
+`tsc --noEmit` followed by Vite, and the docs build runs VitePress.
 
 ## Dependency and runtime version review
 
@@ -99,10 +113,30 @@ insufficient to keep the cadence on track.
 
 ## Coding conventions
 
-Not yet formalized beyond what the codebase already does. Stage 1 of
-`docs/ROADMAP.md` (shared ESLint config, Prettier, shared base `tsconfig`) is
-where these conventions are meant to become explicit and enforced. Until then,
-match existing style in the file being changed.
+The root `eslint.config.mjs` is the shared ESLint flat config. It applies
+TypeScript recommended rules, rejects unused imports, and permits unused
+variables/arguments prefixed with `_`. Web code also enforces React hook rules
+and warns about missing hook dependencies.
+
+Imports are alphabetized case-insensitively within these groups, with blank
+lines between groups: builtin, external, internal, parent, sibling, index,
+object, type. Keep type-only imports in the final group.
+
+Prettier (`.prettierrc.json`) uses a 100-column print width, two-space indentation,
+double quotes, semicolons, and trailing commas. ESLint's Prettier compatibility
+config avoids conflicting formatting rules. Use `pnpm format:check` to check
+formatting and `pnpm lint` to check lint rules.
+
+Package TypeScript configs extend `tsconfig.base.json`: ES2022 target, strict
+checking, ES module interoperability, JSON module resolution, and skipped library
+checks. `pnpm build` performs the package type checks.
+
+Use `.js` extensions for relative ESM imports in daemon TypeScript source
+(for example, `../logger.js`). The main daemon runs through `tsx`, which resolves
+these to TypeScript sources. Worker entry points are a separate loader boundary:
+do not assume the same resolution there. Commit `5d098b4` fixed a PGlite worker
+startup regression by removing its `../logger.js` dependency and keeping the
+worker self-contained; no emitted `logger.js` existed beside `logger.ts`.
 
 ### Text colours
 
@@ -116,10 +150,27 @@ not been reviewed.
 
 ## Testing philosophy
 
-No enforced test suite yet. `docs/ROADMAP.md` Stage 2 defines the intended
-initial coverage (analytics endpoints, database migrations, MQTT gateway
-parsing/encryption, shared WebSocket schemas, frontend WebSocket lifecycle and
-pure logic) and prefers behavior-focused tests over large snapshot tests.
+Vitest suites run in CI through `pnpm test`. Daemon tests live in
+`packages/daemon/src/__tests__/`, subsystem `__tests__` directories (including
+`db` and `mqtt`), and co-located `*.test.ts` files. Shared tests are co-located
+in `packages/shared/src`; web tests are co-located under `packages/web/src`
+(including hooks, WebSocket client, store, utilities, and styles).
+
+Daemon and shared suites use the Node environment; web suites use jsdom.
+Daemon files run in separate forks to isolate in-memory PGlite state, with
+20-second test and hook timeouts. Device and serial boundaries use mocks so
+hardware is not required. Database coverage includes real PGlite and real worker
+startup tests. Prefer assertions on observable behavior over large snapshots.
+
+Run these from the repository root:
+
+```sh
+pnpm --filter @foreman/daemon test
+pnpm --filter @foreman/web test
+pnpm --filter @foreman/daemon exec vitest run src/db/__tests__/open.test.ts
+```
+
+The last command runs one file; its path is relative to the selected package.
 
 ## Security and privacy
 

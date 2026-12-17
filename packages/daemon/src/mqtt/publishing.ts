@@ -1,3 +1,8 @@
+// Builds outbound MQTT envelopes and self announcements for MqttGateway.
+// Decoded mesh payloads are re-encrypted with the channel key through codec;
+// already-encrypted payloads are preserved and viaMqtt packets are skipped.
+// Map reports use decoded envelopes; NodePersistence saves self positions.
+// The gateway supplies the client and connection state.
 import { Buffer } from "node:buffer";
 import { randomBytes } from "node:crypto";
 

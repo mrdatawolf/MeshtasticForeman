@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 export interface DaemonConfig {
+  gpsFixTimeoutMinutes?: number;
   api: {
     port: number; // API_PORT, default 3750
     host: string; // API_HOST, default "0.0.0.0"
@@ -64,6 +65,7 @@ const exactTrue = z
 
 export const daemonConfigSchema = z
   .object({
+    GPS_FIX_TIMEOUT_MINUTES: positiveInteger("30"),
     API_PORT: positiveInteger("3750"),
     API_HOST: z.string().default("0.0.0.0"),
     WEB_DIST: z.string().default(defaultWebDist),
@@ -85,6 +87,7 @@ export const daemonConfigSchema = z
     RETENTION_CACHE_WINDOW_DAYS: positiveInteger("180"),
   })
   .transform((env): DaemonConfig => ({
+    gpsFixTimeoutMinutes: env.GPS_FIX_TIMEOUT_MINUTES,
     api: { port: env.API_PORT, host: env.API_HOST, webDist: env.WEB_DIST },
     db: { pgliteDir: env.PGLITE_DIR },
     mqtt: {

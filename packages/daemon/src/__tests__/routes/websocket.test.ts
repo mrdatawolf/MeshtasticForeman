@@ -25,7 +25,9 @@ function stubManager(silentIds: string[]): DeviceManager {
   return Object.assign(new EventEmitter(), {
     listDevices: async () => [row("hung"), row("healthy")],
     getDevice: (id: string) => ({ id, connectedAt: "2026-11-06T00:00:00.000Z" }),
+    getDeviceStatus: (id: string) => (id === "hung" ? "connecting" : "connected"),
     getBatteryLevel: () => null,
+    isGpsFailed: () => false,
     hasGpsPosition: () => false,
     getGpsDetail: () => null,
     getMyNodeId: () => undefined,
@@ -68,6 +70,8 @@ describe("WebSocket snapshot", () => {
         .catch(() => {});
     });
     closeSocket();
+
+    expect(devices.map((device) => device.status)).toEqual(["connecting", "connected"]);
 
     expect(devices.map(({ id, notResponding }) => [id, notResponding])).toEqual([
       ["hung", true],

@@ -1,35 +1,43 @@
 # Roadmap
 
+[docs/ROADMAP.md](../ROADMAP.md) is the detailed, canonical roadmap.
+
 ## Working now
 
-- [x] Serial connection to Meshtastic device, auto-reconnect on disconnect
-- [x] MQTT gateway — encrypted packet forwarding + MAP_REPORT
+- [x] Serial connection to Meshtastic devices with automatic reconnect
+- [x] MQTT gateway with encrypted packet forwarding and MAP_REPORT publishing
 - [x] Device auto-connect from `MESHTASTIC_PORT` on daemon startup
-- [x] PGlite persistence to disk (worker-thread pattern, Windows compatible)
-- [x] REST API: devices, nodes, node overrides, messages, device config, MQTT nodes
+- [x] PGlite persistence using a Windows-compatible worker-thread pattern
+- [x] REST API for devices, nodes, overrides, messages, configuration, and MQTT nodes
 - [x] WebSocket event stream at `/ws`
-- [x] Hardware model name sync from the Meshtastic protobufs repo
-- [x] Full web frontend — Nodes, Map, Messages, Analytics, Activity, Logs, Overrides, Device Config
+- [x] Hardware model name synchronization
+- [x] Web frontend for Nodes, Map, Messages, Analytics, Activity, Logs, Overrides, and Device Config
+- [x] First-run introduction and setup wizard prompt
 
-## In progress / exploring
+## In progress or exploring
 
-- [ ] **Message delivery confirmation** — combine MQTT data with the message system to create a back-channel for verifying receipt
-- [ ] **Cross-mesh relay** — when a recipient is out of direct range, use MQTT to hand the message off to another relay node that can reach them
-- [ ] **Traceroute visualization** — display traceroute paths on the map
-- [ ] **Ping data** — surface device ping/latency info in the UI
-- [ ] **Node list improvements** — cleaner presentation of node data
-- [ ] **Message system stability** — ongoing fixes to the messaging subsystem
-- [ ] **Multi-device MQTT messages** — use a private channel key to decrypt messages from other devices via MQTT
-- [ ] **Multiple devices per daemon** — connect more than one device to the same backend
+- [ ] **Message delivery confirmation** — combine MQTT data with the message
+  system to create a back-channel for verifying receipt.
+- [ ] **Cross-mesh relay** — when a recipient is out of direct range, use MQTT
+  to hand the message off to another relay node that can reach it.
+- [ ] **Traceroute visualization** — display traceroute paths on the map.
+- [ ] **Ping data** — surface device ping and latency information in the UI.
+- [ ] **Node list improvements** — improve organization and presentation of
+  node data.
+- [ ] **Message system stability** — continue hardening message persistence,
+  acknowledgment, retry, and reconnect behavior.
+- [ ] **Multi-device MQTT messages** — use private channel keys to decrypt
+  messages from other devices through MQTT.
+- [ ] **Multiple devices per daemon** — support more than one connected device
+  without mixing per-device state.
 
-## Backlog / future ideas
+## Longer-term ideas
 
-These are concrete ideas worth exploring when the above work stabilises:
-
-- **Terrain-aware coverage prediction (phase 2)** — integrate SRTM elevation data via Open-Elevation API to compute actual line-of-sight distances per radial from each node, replacing the current radius-only circles with realistic propagation shapes
-- **Force-directed topology graph** — replace the current SVG neighbour graph with a proper force-directed library (e.g. Cytoscape.js or react-force-graph) for large meshes where the current layout gets cluttered
-- **TimescaleDB / long-term telemetry** — migrate the `packets` table to TimescaleDB for automatic time-series compression and continuous aggregates; makes months-long SNR/telemetry trend analysis practical without manual pruning
-
-## Ideas welcome
-
-Open an issue to discuss features before building — saves everyone time.
+- [ ] **Terrain-aware coverage prediction, phase 2** — use locally cached SRTM
+  elevation data or a carefully managed elevation provider to calculate
+  realistic line-of-sight coverage.
+- [ ] **Scalable topology graph** — use a force-directed graph implementation
+  that remains readable and responsive on larger meshes.
+- [ ] **Long-term telemetry storage** — first measure PGlite retention and query
+  performance, then evaluate pruning, rollups, or a time-series database if the
+  measured workload requires one.

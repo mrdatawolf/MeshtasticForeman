@@ -13,7 +13,7 @@ cd "$ROOT"
 
 # Wait for the API's HTTP liveness endpoint before starting the frontend.
 API_PORT=$(grep -E '^API_PORT=' "$ROOT/.env" 2>/dev/null | cut -d= -f2 | tr -d '[:space:]"' || true)
-API_PORT="${API_PORT:-3172}"
+API_PORT="${API_PORT:-3750}"
 API_WAIT_TIMEOUT=60
 
 echo "  Waiting for API on port $API_PORT..."

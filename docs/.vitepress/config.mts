@@ -31,6 +31,7 @@ export default defineConfig({
           text: 'Guide',
           items: [
             { text: 'Getting Started', link: '/guide/getting-started' },
+            { text: 'Contributor Guide', link: '/CONTRIBUTOR_GUIDE' },
             { text: 'Architecture', link: '/guide/architecture' },
             { text: 'Deployment', link: '/guide/deployment' },
             { text: 'Roadmap', link: '/guide/roadmap' },

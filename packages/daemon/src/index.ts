@@ -19,6 +19,7 @@ import { registerDebugRoutes } from "./routes/debug.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerProposalRoutes } from "./routes/proposals.js";
+import { registerTerrainCacheRoutes } from "./routes/terrain-cache.js";
 import { registerWsRoute, type WsRouteHandle } from "./routes/websocket.js";
 
 import type { FastifyInstance } from "fastify";
@@ -162,7 +163,8 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
   });
 }
 
-async function main() {
+export async function main(isStopping = () => shuttingDown) {
+  if (isStopping()) return;
   const config = loadConfig();
 
   // Capture all console.log/warn/error into the in-memory ring buffer
@@ -171,13 +173,16 @@ async function main() {
 
   // 1. Database
   await runMigrations(db);
+  if (isStopping()) return;
   dbLog.info({ operation: "migrate" }, "migrations complete");
 
   // 2. HTTP + WebSocket server
   app = Fastify({ logger: { level: "info" } });
 
   await app.register(fastifyCors, { origin: "*" });
+  if (isStopping()) return;
   await app.register(fastifyWebsocket);
+  if (isStopping()) return;
 
   // Serve built frontend from web package (in production)
   // WEB_DIST env var allows Electron packaging to override the default path
@@ -185,9 +190,13 @@ async function main() {
     root: config.api.webDist,
     wildcard: false,
   });
+  if (isStopping()) return;
 
   // 3. Device manager (owns all serial/TCP connections)
-  deviceManager = new DeviceManager(db, { bot: config.bot });
+  deviceManager = new DeviceManager(db, {
+    bot: config.bot,
+    gpsFixTimeoutMinutes: config.gpsFixTimeoutMinutes,
+  });
   deviceManager.on("transport:error", (err: unknown) => {
     void fatalError("serial transport failure", err);
   });
@@ -218,26 +227,23 @@ async function main() {
     }
   }
 
-  // Auto-connect to device specified in env (takes priority over DB-saved devices)
-  if (config.meshtastic.port) {
-    const port = config.meshtastic.port;
-    const name = config.meshtastic.name ?? config.meshtastic.port;
-    foremanLog.info({ operation: "auto-connect", port }, "auto-connecting to device");
-    await deviceManager.connect(port, name).catch((err) => {
-      foremanLog.error({ operation: "auto-connect", port, err }, "failed to connect to device");
-    });
-  } else {
-    await deviceManager.reconnectSaved();
-  }
-
   // 4. Routes
   await registerDeviceRoutes(app, deviceManager, mqttGateway, db);
+  if (isStopping()) return;
   await registerDebugRoutes(app, deviceManager, mqttGateway, db);
+  if (isStopping()) return;
   await registerAnalyticsRoutes(app, db);
+  if (isStopping()) return;
   await registerCoverageRoutes(app, db, { coverage: config.coverage });
+  if (isStopping()) return;
   await registerProposalRoutes(app, db);
+  if (isStopping()) return;
   await registerHealthRoutes(app, db, mqttGateway);
+  if (isStopping()) return;
+  await registerTerrainCacheRoutes(app, db);
+  if (isStopping()) return;
   wsHandle = await registerWsRoute(app, deviceManager, mqttGateway, db);
+  if (isStopping()) return;
 
   // Fallback to index.html for SPA routing
   app.setNotFoundHandler((_req, reply) => {
@@ -245,10 +251,25 @@ async function main() {
   });
 
   await app.listen({ port: config.api.port, host: config.api.host });
+  if (isStopping()) return;
   foremanLog.info(
     { operation: "listen", host: config.api.host, port: config.api.port },
     "daemon listening",
   );
+
+  // Auto-connect to device specified in env (takes priority over DB-saved devices)
+  if (config.meshtastic.port) {
+    const port = config.meshtastic.port;
+    const name = config.meshtastic.name ?? config.meshtastic.port;
+    foremanLog.info({ operation: "auto-connect", port }, "auto-connecting to device");
+    void deviceManager.connect(port, name).catch((err) => {
+      foremanLog.error({ operation: "auto-connect", port, err }, "failed to connect to device");
+    });
+  } else {
+    void deviceManager.reconnectSaved().catch((err) => {
+      foremanLog.error({ operation: "reconnect-saved", err }, "failed to reconnect saved devices");
+    });
+  }
 
   retentionSweep = startRetentionSweep(db, config.retention);
 
@@ -260,5 +281,7 @@ async function main() {
 }
 
 if (!process.env.VITEST) {
-  main().catch((err) => fatalError("startup failure", err));
+  main().catch((err) => {
+    if (!shuttingDown) return fatalError("startup failure", err);
+  });
 }

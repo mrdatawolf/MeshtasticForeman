@@ -18,6 +18,7 @@ import type {
 // ---------------------------------------------------------------------------
 
 export type ServerEvent =
+  // DeviceInfo carries GPS failure health on both status updates and snapshots.
   | { type: "device:status"; payload: DeviceInfo }
   | { type: "device:list"; payload: DeviceInfo[] }
   | { type: "node:update"; payload: NodeInfo }

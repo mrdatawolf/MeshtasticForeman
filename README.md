@@ -21,6 +21,8 @@ It also acts as an **MQTT gateway** — if you set a broker in `.env`, it re-enc
 
 ## Quick start
 
+See [Setup & configuration](docs/SETUP.md) for full setup instructions.
+
 ```sh
 cp .env.example .env        # set MESHTASTIC_PORT at minimum
 pnpm install
@@ -35,8 +37,10 @@ Pre-built installers for Windows and Linux are on the [Releases](../../releases)
 | | |
 |--|--|
 | [Setup & configuration](docs/SETUP.md) | Full env vars, installer options, production build |
+| [Contributor guide](docs/CONTRIBUTOR_GUIDE.md) | Where to change things, with examples |
 | [Architecture](docs/ARCHITECTURE.md) | How the daemon, frontend, and MQTT gateway fit together |
 | [API reference](API_PROMISES.md) | Every REST endpoint and WebSocket command with inputs and return shapes |
+| [Hackathon candidates](docs/HACKATHON.md) | Evidence-based ideas for the group to discuss |
 | [Roadmap](docs/ROADMAP.md) | What works today and what's being explored |
 
 ## Contributing
@@ -48,10 +52,3 @@ See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for setup, workflow, and PR expec
 ## Thanks
 
 None of this would exist without the [Meshtastic](https://meshtastic.org) team and community — they built the firmware, protocol, and client libraries this project builds on top of.
-
-
----
-
-*Setup instructions for this project are maintained in [SETUP.md](SETUP.md). The setup documentation above may be outdated — please refer to SETUP.md for the current process.*
-
-<!-- project-brain-setup-pointer -->

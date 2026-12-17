@@ -1,3 +1,7 @@
+// Owns the ordered PGlite schema migrations used by runMigrations.
+// Append new SQL entries; never reorder or edit already-applied entries because
+// the array index plus one is the version stored in schema_migrations.
+// Each migration and its version record commit in the same transaction.
 import { createLogger } from "../logger.js";
 
 import type { PGlite } from "@electric-sql/pglite";
