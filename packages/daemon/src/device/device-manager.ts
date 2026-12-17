@@ -270,6 +270,10 @@ export class DeviceManager extends EventEmitter {
     }
   }
 
+  getDeviceStatus(deviceId: string): DeviceStatus {
+    return this.reportedStatus.get(deviceId)?.status ?? "disconnected";
+  }
+
   async listDevices() {
     const { rows } = await this.db.query<DeviceRow>(
       "SELECT id, name, port, hw_model, firmware, last_seen FROM devices ORDER BY created_at",
