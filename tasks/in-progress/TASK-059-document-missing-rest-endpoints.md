@@ -1,7 +1,7 @@
 # TASK-059: Document the REST endpoints missing from API_PROMISES.md
 
 Owner role: Implementer
-Assigned agent:
+Assigned agent: openai-coder (Codex CLI)
 Proposed by: Claude (hackathon-readiness documentation review)
 Proposed date: 2026-12-16
 Approved by: Patrick
