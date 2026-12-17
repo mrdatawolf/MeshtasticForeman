@@ -4,8 +4,8 @@ Owner role: Implementer
 Assigned agent:
 Proposed by: Claude, at Patrick Moon's request
 Proposed date: 2026-11-06
-Approved by:
-Approved date:
+Approved by: Patrick
+Approved date: 2026-12-16
 Related contracts: CONTRACT-008, CONTRACT-010
 Related ADRs: None
 Dependencies: None
@@ -83,6 +83,3 @@ Not started.
 
 Not reviewed.
 
-## Human acceptance
-
-Pending.

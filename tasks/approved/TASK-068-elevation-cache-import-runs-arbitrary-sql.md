@@ -4,8 +4,8 @@ Owner role: Implementer
 Assigned agent:
 Proposed by: Claude (found while verifying TASK-059)
 Proposed date: 2026-12-16
-Approved by:
-Approved date:
+Approved by: Patrick
+Approved date: 2026-12-16
 Related contracts: CONTRACT-007
 Related ADRs: None
 Dependencies: None
@@ -51,6 +51,7 @@ One of the following, chosen by the human (see Risks):
   list), validate each row (`lat_key`, `lon_key`, numeric `elevation`,
   timestamp `cached_at`), and insert with parameterized queries. Reject
   anything else with `400`.
+    - B
 
 Either way: update `API_PROMISES.md` and add a test showing a body containing
 a statement such as `DROP TABLE` is not executed.

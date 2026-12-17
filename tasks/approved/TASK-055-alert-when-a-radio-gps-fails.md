@@ -4,8 +4,8 @@ Owner role: Implementer (daemon), interface-designer (frontend)
 Assigned agent:
 Proposed by: Claude, at Patrick Moon's request
 Proposed date: 2026-11-06
-Approved by:
-Approved date:
+Approved by: Patrick
+Approved date: 2026-12-16
 Related contracts: None yet. See Risks for the decision on CONTRACT-013.
 Related ADRs: ADR-004
 Dependencies: TASK-049, TASK-053
@@ -118,6 +118,3 @@ Not started.
 
 Not reviewed.
 
-## Human acceptance
-
-Pending.
