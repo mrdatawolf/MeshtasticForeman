@@ -1,7 +1,7 @@
 # TASK-063: Document working without a Meshtastic device
 
 Owner role: Implementer
-Assigned agent:
+Assigned agent: Claude (Opus 5.5)
 Proposed by: Claude (hackathon-readiness documentation review)
 Proposed date: 2026-12-16
 Approved by: Patrick
