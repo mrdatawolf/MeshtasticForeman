@@ -65,7 +65,276 @@
 - [GET /api/analytics/neighbor-graph](#get-apianalyticsneighbor-graph)
 - [GET /api/analytics/position-history](#get-apianalyticsposition-history)
 
-### WebSocket
+### REST — Health
+
+### GET /api/health
+
+HTTP liveness probe; does not check dependencies.
+
+**Parameters:** None
+
+**Returns:** `200 OK` — `{ status: "ok" }`.
+
+---
+
+### GET /api/ready
+
+Checks PGlite with a `SELECT 1` and a 2000 ms timeout, plus the current MQTT connection state.
+
+**Parameters:** None
+
+**Returns:** `200 OK` when healthy or degraded; `503` when PGlite fails or times out.
+
+```ts
+{
+  status: "healthy" | "degraded" | "failed";
+  checks: { pglite: "ok" | "failed"; mqtt?: "ok" | "disconnected" };
+}
+```
+
+MQTT is omitted when absent or not running. Disconnected MQTT alone means degraded;
+PGlite failure takes precedence and means failed.
+
+---
+
+## REST — Additional Device Operations
+
+### DELETE /api/devices/:id/messages/:nodeId
+
+Deletes stored messages for the device where either sender or recipient matches the node.
+
+**Path Parameters:** `id`: UUID; `nodeId`: nonnegative integer.
+
+**Returns:** `204 No Content`, including when no messages match. Invalid params return `400` validation errors.
+
+---
+
+### GET /api/region-presets
+
+**Parameters:** None
+
+**Returns:** `200 OK`, `application/json`: the region-presets file verbatim, without schema validation.
+The current file has this shape:
+
+```ts
+interface RegionPreset {
+  id: string;
+  label: string;
+  description?: string;
+  settings: Record<string, Record<string, Record<string, unknown>>>;
+  mqttDefaults?: { address: string; username: string; password: string };
+  children?: RegionPreset[];
+}
+// Response
+{ version: number; comment: string; regions: RegionPreset[] }
+```
+
+File read failures return `404` with `{ error: "region-presets.json not found at project root" }`.
+
+---
+
+## REST — Coverage Proposals
+
+These endpoints persist proposed coverage locations. The response object used below is:
+
+```ts
+interface CoverageProposal {
+  id: string; // UUID
+  name: string;
+  lat: number;
+  lon: number;
+  altitudeM: number;
+  modemPreset: number;
+  notes: string | null;
+  visible: boolean;
+  createdAt: string;
+}
+```
+
+### GET /api/proposals
+
+**Parameters:** None
+
+**Returns:** `200 OK` — `CoverageProposal[]`, ordered by creation time ascending.
+
+---
+
+### POST /api/proposals
+
+**Body:** JSON object:
+
+```ts
+{
+  name: string; // Trimmed, nonempty
+  lat: number; // -90..90
+  lon: number; // -180..180
+  altitudeM?: number; // Finite, default 2
+  modemPreset?: number; // 0..8, default 0; not restricted to integers
+  notes?: string | null; // Trimmed; empty becomes null; omitted defaults to null
+  visible?: boolean; // Accepted but ignored on creation; database default is used
+}
+```
+
+Numeric fields are coerced by Zod and must be finite.
+
+**Returns:** `200 OK` — created `CoverageProposal`. Invalid bodies return `400` validation errors.
+
+---
+
+### PATCH /api/proposals/:id
+
+**Path Parameters:** `id`: UUID.
+
+**Body:** JSON object with any subset of the POST fields, using the same validation.
+Omitted fields retain their current values; `visible` is applied here, and `notes: null` clears notes.
+
+**Returns:** `200 OK` — updated `CoverageProposal`; `404` with `{ error: "proposal not found" }`
+when absent; `400` validation errors for invalid params/body.
+
+---
+
+### DELETE /api/proposals/:id
+
+**Path Parameters:** `id`: UUID.
+
+**Returns:** `204 No Content`; `404` with `{ error: "proposal not found" }` when absent;
+`400` validation errors for an invalid UUID.
+
+---
+
+## REST — Terrain and Coverage
+
+### GET /api/elevation
+
+**Query Parameters:** Required finite numeric `lat` (-90..90) and `lon` (-180..180).
+
+**Returns:** `200 OK` — `{ elevationM: number }` (terrain elevation in metres).
+Uses memory, database, then the configured elevation service. Invalid coordinates return `400`
+validation errors; lookup failures propagate as server errors.
+
+---
+
+### GET /api/coverage/viewshed
+
+**Query Parameters:**
+
+| Param | Type | Required | Description |
+| --- | --- | --- | --- |
+| `lat` | number | Yes | Latitude, -90..90 |
+| `lon` | number | Yes | Longitude, -180..180 |
+| `altitudeM` | number | No | Antenna height above ground, >= 0; default 2 |
+| `radiusKm` | number | No | 0.5..50; default 10 |
+| `radials` | integer | No | 8..72; default 36 |
+
+All numeric inputs must be finite.
+
+**Returns:** `200 OK` — GeoJSON feature:
+
+```ts
+{
+  type: "Feature";
+  properties: { lat: number; lon: number; radiusKm: number; antennaHeightM: number };
+  geometry: { type: "Polygon"; coordinates: [number, number][][] }; // longitude, latitude
+}
+```
+
+The closed polygon estimates radio line of sight using terrain and Earth curvature.
+Cached polygons are keyed by coordinates rounded to two decimal places and radius, for 180 days;
+antenna height and radial count are not part of the cache key, so cached properties can differ
+from the request. Invalid queries return `400` validation errors. Elevation-fetch failures return
+`502` with `{ error: "Elevation service unavailable — check ELEVATION_API_URL", detail: string }`.
+
+---
+
+### DELETE /api/coverage/viewshed
+
+**Query Parameters:** Required finite `lat` (-90..90), `lon` (-180..180);
+optional finite `radiusKm` (0.5..50, default **20**, unlike GET).
+
+**Returns:** `204 No Content`, even if absent. Removes the polygon cache entry matching
+coordinates rounded to two decimal places and radius; does not clear elevation caches.
+Invalid queries return `400` validation errors.
+
+---
+
+### GET /api/elevation-cache/export
+
+**Parameters:** None
+
+**Returns:** `200 OK`, `text/plain; charset=utf-8`: SQL dump of all elevation-cache rows,
+ordered by latitude/longitude keys, with upserts in batches of 500. Attachment filename:
+`elevation_cache_<timestamp>.sql`. Includes `lat_key`, `lon_key`, `elevation`, `cached_at`.
+
+---
+
+### POST /api/elevation-cache/import
+
+**Body:** Nonempty SQL string, `Content-Type: text/plain` (parser limit: 100 MiB).
+Intended input is the export dump. The handler executes supplied SQL between `BEGIN` and
+`COMMIT`; it does not validate that statements affect only the elevation cache.
+
+**Returns:** `200 OK`:
+
+```ts
+{ rowsBefore: number; rowsAfter: number; added: number }
+```
+
+Counts refer to elevation-cache rows; `added` is the difference, not the number updated.
+Invalid/empty bodies return `400` with `{ error: "Expected a SQL dump as a text/plain body" }`.
+SQL errors propagate as server errors. Import does not invalidate in-memory elevation values.
+
+---
+
+## REST — Packet Log
+
+### GET /api/analytics/packet-log
+
+**Query Parameters:**
+
+| Param | Type | Required | Description |
+| --- | --- | --- | --- |
+| `since` | string | No | Time window, default `24h`; invalid values mean no time filter |
+| `deviceId` | UUID | No | Filter to one device |
+| `portnum` | string | No | Exact PortNum name; empty means no filter |
+| `limit` | integer | No | 1..5000, default 500 |
+| `offset` | integer | No | 0..5000, default 0 |
+
+**Returns:** `200 OK`, newest reception first:
+
+```ts
+{
+  id: string;
+  packetId: number;
+  deviceId: string;
+  fromNodeId: number;
+  toNodeId: number;
+  portnumName: string;
+  rxTime: string; // ISO 8601
+  rxSnr: number | null;
+  rxRssi: number | null;
+  hopLimit: number | null;
+  hopStart: number | null;
+  viaMqtt: boolean;
+}[]
+```
+
+Invalid query fields return `400` validation errors.
+
+---
+
+### GET /api/analytics/packet-log.csv
+
+**Query Parameters:** `since`, `deviceId`, `portnum` as above. No pagination;
+returns at most 50,000 matching packets, newest first.
+
+**Returns:** `200 OK`, `text/csv`, attachment `packet-log-<since>.csv`.
+Columns in order: `id,packetId,deviceId,fromNodeId,toNodeId,portnumName,rxTime,rxSnr,rxRssi,hopLimit,hopStart,viaMqtt`.
+Timestamps are ISO 8601; nullable radio fields are empty cells; `viaMqtt` is `true` or `false`.
+Invalid query fields return `400` validation errors.
+
+---
+
+## WebSocket
 
 - [Connection & Lifecycle](#websocket-connection--lifecycle)
 - [Client → Server Commands](#client--server-commands)
