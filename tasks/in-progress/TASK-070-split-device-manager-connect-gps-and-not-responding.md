@@ -1,7 +1,7 @@
 # TASK-070: Split device-manager connect, GPS tracking and not-responding tracking
 
 Owner role: Implementer
-Assigned agent:
+Assigned agent: Claude (main session)
 Proposed by: Claude (large-file review)
 Proposed date: 2026-12-17
 Approved by: Patrick
