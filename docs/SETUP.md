@@ -75,22 +75,65 @@ example `PGLITE_DIR=/tmp/foreman-dev-db`, to start with a clean database.
 
 ## Environment variables
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `MESHTASTIC_PORT` | — | Serial port of the device (`COM7`, `/dev/ttyUSB0`) |
-| `MESHTASTIC_NAME` | port value | Display name for the device |
-| `API_PORT` | `3172` | Daemon HTTP port |
-| `API_HOST` | `0.0.0.0` | Daemon bind address |
-| `API_URI` | `http://localhost` | Base URI the frontend uses to reach the daemon |
-| `FRONTEND_PORT` | `3173` | Frontend dev server port |
-| `FRONTEND_HOST` | `0.0.0.0` | Frontend dev server bind address |
-| `MQTT_BROKER` | — | MQTT broker hostname — gateway disabled if unset |
-| `MQTT_PORT` | `1883` | MQTT broker port |
-| `MQTT_USER` | — | MQTT username |
-| `MQTT_PASS` | — | MQTT password |
-| `MQTT_ROOT` | — | Root topic prefix (e.g. `msh/US/CA/Humboldt/Eureka`) |
-| `PGLITE_DIR` | auto | Override path for the PGlite data directory |
-| `VITE_MAP_STYLE` | OpenFreeMap liberty | MapLibre GL style JSON URL |
+Daemon defaults come from [`daemonConfigSchema`](../packages/daemon/src/config.ts); frontend server defaults come from [`vite.config.ts`](../packages/web/vite.config.ts). Defaults apply when omitted. Boolean flags require the exact string `true`. “—” means no different active value in `.env.example`; commented examples do not set values. `<repo-root>` paths resolve to absolute paths.
+
+### Device
+
+| Variable | Default in code | `.env.example` (where different) | Description |
+|---|---|---|---|
+| `MESHTASTIC_PORT` | `unset` | `COM7` | Serial port; blank or unset reconnects DB-saved devices only, with no auto-detection. |
+| `MESHTASTIC_NAME` | `unset` | — | Display name; startup falls back to the port value when omitted. |
+
+### API and frontend
+
+| Variable | Default in code | `.env.example` (where different) | Description |
+|---|---|---|---|
+| `API_PORT` | `3750` | — | Daemon HTTP port and Vite proxy target port. |
+| `API_HOST` | `0.0.0.0` | — | Daemon bind address. |
+| `API_URI` | `http://localhost` | — | Vite proxy base URI; API_PORT is appended. |
+| `FRONTEND_HOST` | `0.0.0.0` | — | Vite dev server bind address. |
+| `FRONTEND_PORT` | `5173` | `3173` | Vite dev server port. |
+| `VITE_MAP_STYLE` | `https://tiles.openfreemap.org/styles/liberty` | — | MapLibre style JSON URL, read by frontend map components. |
+
+### MQTT
+
+| Variable | Default in code | `.env.example` (where different) | Description |
+|---|---|---|---|
+| `MQTT_BROKER` | `unset` | `mqtt.meshtastic.org` | Non-empty broker configures the gateway; absent or blank creates no gateway. |
+| `MQTT_PORT` | `1883` | — | Broker port. |
+| `MQTT_USER` | `meshdev` | — | Broker username. |
+| `MQTT_PASS` | `large4cats` | — | Broker password. |
+| `MQTT_ROOT` | `msh/US` | `msh/US/CA/Humboldt/Eureka` | Root topic prefix. |
+| `ENABLE_MQTT` | `false` | — | Auto-starts a configured gateway only when exactly true; otherwise use the runtime mqtt:toggle WebSocket command. No broker means no effect. |
+
+### Bot
+
+| Variable | Default in code | `.env.example` (where different) | Description |
+|---|---|---|---|
+| `BOT_ENABLED` | `false` | — | Enable bot command replies only when exactly true. |
+
+### Retention
+
+| Variable | Default in code | `.env.example` (where different) | Description |
+|---|---|---|---|
+| `RETENTION_ENABLED` | `false` | — | Enable retention pruning only when exactly true. |
+| `RETENTION_SWEEP_INTERVAL_HOURS` | `24` | — | Hours between retention sweeps. |
+| `RETENTION_PACKETS_MAX_ROWS_PER_DEVICE` | `100000` | — | Packet row limit per device. |
+| `RETENTION_TELEMETRY_WINDOW_DAYS` | `365` | — | Telemetry retention window in days. |
+| `RETENTION_CACHE_WINDOW_DAYS` | `180` | — | Cache retention window in days. |
+
+### Coverage
+
+| Variable | Default in code | `.env.example` (where different) | Description |
+|---|---|---|---|
+| `ELEVATION_API_URL` | `https://api.open-elevation.com/api/v1/lookup` | — | Elevation lookup service URL. |
+
+### Storage
+
+| Variable | Default in code | `.env.example` (where different) | Description |
+|---|---|---|---|
+| `PGLITE_DIR` | `<repo-root>/pglite-data` | — | Absolute default database directory, independent of working directory. |
+| `WEB_DIST` | `<repo-root>/packages/web/dist` | — | Absolute default built frontend directory; override for packaging. |
 
 ## Hiding old nodes
 

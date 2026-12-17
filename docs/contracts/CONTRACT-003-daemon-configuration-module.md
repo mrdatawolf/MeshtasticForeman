@@ -509,10 +509,9 @@ today's baseline of "no validation, confusing downstream failure."
    likely be a genuine operator-experience improvement. Recommended as a
    small, explicitly-scoped follow-up task if desired, rather than folded
    into TASK-014's "structural change only" diff.
-4. **`.env.example`'s `API_PORT=3172` vs. the code's actual default of
-   `3750`.** This is not a contradiction — `.env.example` supplies an
-   explicit operator value (not documenting "the default"), and the config
-   module's default (used only when the variable is absent) must remain
-   `3750` per the schema table above. Flagged only so the implementer
-   doesn't "fix" `.env.example` to say `3750` under the mistaken belief
-   that the two are supposed to match; they are not required to.
+4. **Resolved by Patrick, 2026-12-16 (TASK-057):** `.env.example`, setup
+   documentation, and frontend launcher API port fallbacks use `3750`, matching
+   the daemon default. This supersedes the earlier allowance for a different
+   example port. Existing users' root `.env` files remain untouched; explicit
+   operator ports still override the default. `FRONTEND_PORT=3173` in the example
+   remains unchanged; Vite's fallback is `5173`.
