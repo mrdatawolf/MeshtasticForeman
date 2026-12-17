@@ -17,11 +17,6 @@
   z-index: 10;
 }
 
-.routeCountText {
-  color: var(--text-secondary);
-  font-size: 0.7rem;
-}
-
 /* Colocated-node popup header (shown when multiple markers share a location). */
 .stackHeader {
   display: flex;

@@ -3,34 +3,36 @@
 // Coverage geometry is shared with coordinateHelpers and coverageMath.
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatNodeId as nodeHex, resolveNodeName } from "@foreman/shared";
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { type MapRef, Marker, Popup } from "react-map-gl/maplibre";
 
 import { MapCanvas } from "../components/map/MapCanvas.js";
 import { MapControls } from "../components/map/MapControls.js";
 import {
   channelNameToPreset,
-  DEFAULT_RADIUS_KM,
   MAP_STYLE,
-  MODEM_PRESET_RADIUS_KM,
   presetRadiusKm,
   TERRAIN_FETCH_RADIUS_KM,
   TERRAIN_MAP_STYLE,
 } from "../components/map/mapCoverageConfig.js";
 import {
-  ageFilterBtnClass,
-  cx,
-  onOffBtnClass,
-  styles as controlStyles,
-} from "../components/map/mapStyles.js";
+  buildNodeCoverageGeoJson,
+  buildPositionMap,
+  buildProposalCoverageGeoJson,
+  buildTracerouteGeoJson,
+  mkFeatureCollection,
+  nodeColor,
+  nodeHue,
+} from "../components/map/mapGeometry.js";
+import { cx } from "../components/map/mapStyles.js";
 import { MeshPopup, MqttPopup } from "../components/map/NodePopups.js";
 import { ProposalControls } from "../components/map/ProposalControls.js";
 import { ProposalEditor } from "../components/map/ProposalEditor.js";
-import { deleteViewshed, fetchElevation, fetchViewshed } from "../components/map/terrainApi.js";
-import { buildCoverageCircle, clipViewshedToRadius } from "../lib/coordinateHelpers.js";
-import { mergeCoveragePolygons } from "../lib/coverageMath.js";
+import { fetchElevation, fetchViewshed } from "../components/map/terrainApi.js";
+import { TraceroutePanel } from "../components/map/TraceroutePanel.js";
+import { useTraceroutes } from "../components/map/useTraceroutes.js";
+import { useViewsheds } from "../components/map/useViewsheds.js";
 import { nodeFillLabelColor, nodeLabelColor } from "../lib/nodeLabelColor.js";
-import { foremanClient } from "../ws/client.js";
 
 import styles from "./MapPage.module.css";
 
@@ -38,95 +40,6 @@ export { channelNameToPreset } from "../components/map/mapCoverageConfig.js";
 
 import type { NodeInfo, MqttNode, DeviceConfig, CoverageProposal } from "@foreman/shared";
 import type { CSSProperties } from "react";
-
-type PendingMapAction = { nodeId: number; action: "ping" | "traceroute" };
-
-function nodeHue(nodeId: number): number {
-  return (nodeId * 137.508) % 360;
-}
-
-function nodeColor(nodeId: number): string {
-  return `hsl(${nodeHue(nodeId)}, 70%, 55%)`;
-}
-
-// ---------------------------------------------------------------------------
-// Traceroute types
-// ---------------------------------------------------------------------------
-
-interface StoredTraceroute {
-  id: string;
-  deviceId: string;
-  fromNodeId: number;
-  toNodeId: number;
-  route: number[];
-  routeBack: number[];
-  recordedAt: string;
-}
-
-// ---------------------------------------------------------------------------
-// Age filter options
-// ---------------------------------------------------------------------------
-
-const AGE_OPTIONS: { label: string; hours: number }[] = [
-  { label: "1h", hours: 1 },
-  { label: "6h", hours: 6 },
-  { label: "24h", hours: 24 },
-  { label: "7d", hours: 168 },
-  { label: "All", hours: 0 },
-];
-
-// ---------------------------------------------------------------------------
-// Coverage circle helpers
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// GeoJSON line building
-// ---------------------------------------------------------------------------
-
-type Coord = [number, number];
-
-interface Segment {
-  coords: Coord[];
-  dashed: boolean;
-  color: string;
-}
-
-/**
- * Build map line segments for a traceroute. The full path is:
- *   fromNodeId → route[0] → ... → route[n] → toNodeId
- *
- * For each consecutive pair where BOTH nodes have known GPS: solid segment.
- * Where one or more hops are missing GPS data, we "skip" to the next known
- * node and draw a dashed segment to indicate the gap.
- */
-function buildSegments(traceroute: StoredTraceroute, posMap: Map<number, Coord>): Segment[] {
-  const path = [traceroute.fromNodeId, ...traceroute.route, traceroute.toNodeId];
-  const color = nodeColor(traceroute.toNodeId);
-  const segments: Segment[] = [];
-
-  let lastKnownIdx: number | null = null;
-  let hadGap = false;
-
-  for (let i = 0; i < path.length; i++) {
-    const pos = posMap.get(path[i]);
-    if (!pos) {
-      if (lastKnownIdx !== null) hadGap = true;
-      continue;
-    }
-    if (lastKnownIdx !== null) {
-      const prevPos = posMap.get(path[lastKnownIdx])!;
-      segments.push({ coords: [prevPos, pos], dashed: hadGap, color });
-    }
-    lastKnownIdx = i;
-    hadGap = false;
-  }
-
-  return segments;
-}
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 type SelectedNode = { source: "mesh"; node: NodeInfo } | { source: "mqtt"; node: MqttNode };
 
@@ -169,11 +82,9 @@ export function MapPage({
   const [selected, setSelected] = useState<SelectedNode | null>(null);
   const [stackedNodes, setStackedNodes] = useState<SelectedNode[]>([]);
   const [mapSearch, setMapSearch] = useState("");
-  const [traceroutes, setTraceroutes] = useState<StoredTraceroute[]>([]);
   const [showTraceroutes, setShowTraceroutes] = useState(true);
-  const [ageHours, setAgeHours] = useState(24);
-  const [tracerouteExpanded, setTracerouteExpanded] = useState(false);
-  const [pendingAction, setPendingAction] = useState<PendingMapAction | null>(null);
+  const { traceroutes, ageHours, setAgeHours, pendingAction, requestPosition, requestTraceroute } =
+    useTraceroutes();
   const [showCoverage, setShowCoverage] = useState(false);
   const [terrainMode, setTerrainMode] = useState(false);
   const [coverageUnion, setCoverageUnion] = useState(true);
@@ -216,15 +127,6 @@ export function MapPage({
     return [...seen].sort((a, b) => a - b);
   }, [lookupMqttNodes, deviceId, deviceConfigs]);
 
-  // Tracks nodes whose terrain is currently being force-refreshed via the popup button.
-  const [refreshingTerrainNodes, setRefreshingTerrainNodes] = useState<Set<number>>(new Set());
-
-  // Viewshed cache: nodeId → GeoJSON polygon always fetched at TERRAIN_FETCH_RADIUS_KM.
-  // One entry per node; display radius is applied via clipViewshedToRadius at render time.
-  const viewshedCache = useRef(new Map<string, GeoJSON.Feature<GeoJSON.Polygon>>());
-  const [viewshedStatus, setViewshedStatus] = useState<Map<number, "loading" | "ready" | "error">>(
-    new Map(),
-  );
   const mapRef = useRef<MapRef>(null);
 
   // ── Coverage proposal planning ──────────────────────────────────────────
@@ -279,28 +181,6 @@ export function MapPage({
     setStackedNodes([]);
   }, [selected, nodes, mqttNodes]);
 
-  // Fetch stored traceroutes from the API
-  const fetchTraceroutes = useCallback(async () => {
-    try {
-      let url = "/api/traceroutes";
-      if (ageHours > 0) {
-        const since = new Date(Date.now() - ageHours * 3600 * 1000).toISOString();
-        url += `?since=${encodeURIComponent(since)}`;
-      }
-      const res = await fetch(url);
-      if (!res.ok) return;
-      const data = (await res.json()) as StoredTraceroute[];
-      setTraceroutes(data);
-    } catch {
-      // ignore fetch errors (daemon may be restarting)
-    }
-  }, [ageHours]);
-
-  // Fetch on mount and whenever the age filter changes
-  useEffect(() => {
-    fetchTraceroutes();
-  }, [fetchTraceroutes]);
-
   // Fetch coverage proposals on mount
   useEffect(() => {
     fetch("/api/proposals")
@@ -309,66 +189,18 @@ export function MapPage({
       .catch(console.error);
   }, []);
 
-  // Re-fetch when a new traceroute result arrives via WebSocket; clear pending action
-  useEffect(() => {
-    const off = foremanClient.on((event) => {
-      if (event.type === "traceroute:result") {
-        fetchTraceroutes();
-        setPendingAction((p) =>
-          p?.action === "traceroute" && p.nodeId === event.payload.nodeId ? null : p,
-        );
-      }
-    });
-    return () => {
-      off();
-    };
-  }, [fetchTraceroutes]);
-
-  // Build nodeId → [lon, lat] lookup from all known nodes
-  const posMap = useMemo<Map<number, Coord>>(() => {
-    const m = new Map<number, Coord>();
-    for (const n of lookupNodes) {
-      if (n.latitude != null && n.longitude != null) {
-        m.set(n.nodeId, [n.longitude, n.latitude]);
-      }
-    }
-    for (const n of lookupMqttNodes) {
-      if (n.latitude != null && n.longitude != null) {
-        m.set(n.nodeId, [n.longitude, n.latitude]);
-      }
-    }
-    return m;
-  }, [lookupNodes, lookupMqttNodes]);
-
-  // Build GeoJSON for traceroute lines — two layers: solid and dashed
-  const { solidGeoJson, dashedGeoJson } = useMemo(() => {
-    const solidFeatures: GeoJSON.Feature[] = [];
-    const dashedFeatures: GeoJSON.Feature[] = [];
-
-    if (!showTraceroutes)
-      return { solidGeoJson: mkFeatureCollection([]), dashedGeoJson: mkFeatureCollection([]) };
-
-    for (const tr of traceroutes) {
-      const segs = buildSegments(tr, posMap);
-      for (const seg of segs) {
-        const feature: GeoJSON.Feature<GeoJSON.LineString> = {
-          type: "Feature",
-          properties: { color: seg.color, trId: tr.id },
-          geometry: { type: "LineString", coordinates: seg.coords },
-        };
-        if (seg.dashed) {
-          dashedFeatures.push(feature);
-        } else {
-          solidFeatures.push(feature);
-        }
-      }
-    }
-
-    return {
-      solidGeoJson: mkFeatureCollection(solidFeatures),
-      dashedGeoJson: mkFeatureCollection(dashedFeatures),
-    };
-  }, [traceroutes, posMap, showTraceroutes]);
+  // Traceroute lines need positions for nodes the last-seen filter hides, so use the lookup lists.
+  const posMap = useMemo(
+    () => buildPositionMap(lookupNodes, lookupMqttNodes),
+    [lookupNodes, lookupMqttNodes],
+  );
+  const { solidGeoJson, dashedGeoJson } = useMemo(
+    () =>
+      showTraceroutes
+        ? buildTracerouteGeoJson(traceroutes, posMap)
+        : { solidGeoJson: mkFeatureCollection([]), dashedGeoJson: mkFeatureCollection([]) },
+    [traceroutes, posMap, showTraceroutes],
+  );
 
   // Stable keys — recompute only when the set of GPS-equipped nodes or their positions change.
   // Sorted so ordering differences in the incoming array don't cause spurious cache misses.
@@ -443,79 +275,14 @@ export function MapPage({
     ? resolveNodeName(effectiveFocusedNode.nodeId, effectiveFocusedNode)
     : null;
 
-  // Fetch terrain viewsheds for all mappable nodes when terrain mode is active.
-  // Placed after mappableMesh/mappableMqtt so those variables are in scope.
-  useEffect(() => {
-    if (!showCoverage || !terrainMode) {
-      setViewshedStatus(new Map());
-      return;
-    }
-    // In single-node mode only fetch for that node; otherwise fetch all.
-    const allNodes =
-      effectiveFocusedNodeId != null
-        ? [...mappableMesh, ...mappableMqtt].filter((n) => n.nodeId === effectiveFocusedNodeId)
-        : [...mappableMesh, ...mappableMqtt];
-    if (allNodes.length === 0) return;
-
-    // Evict stale cache entries for nodes no longer in the visible set to prevent unbounded memory growth.
-    const activeKeys = new Set(allNodes.map((n) => `${n.nodeId}`));
-    for (const key of viewshedCache.current.keys()) {
-      if (!activeKeys.has(key)) viewshedCache.current.delete(key);
-    }
-
-    // Initialise status without resetting already-cached nodes — avoids the
-    // "X/76 loading" flicker when the effect fires due to unrelated node updates.
-    // Cache key is just nodeId — always fetched at TERRAIN_FETCH_RADIUS_KM (20km).
-    const pending = new Map<number, "loading" | "ready" | "error">();
-    for (const n of allNodes) {
-      pending.set(n.nodeId, viewshedCache.current.has(`${n.nodeId}`) ? "ready" : "loading");
-    }
-    setViewshedStatus(new Map(pending));
-
-    // Fetch viewsheds with limited concurrency (3 at a time) rather than firing
-    // all requests at once.  Nodes in the same area share terrain — the first
-    // few responses warm the backend elevation cache so later ones are fast DB
-    // hits.  3 concurrent keeps throughput reasonable without bursting the API.
-    let cancelled = false;
-    const queue = allNodes.filter((n) => !viewshedCache.current.has(`${n.nodeId}`));
-    let qi = 0;
-
-    async function fetchOne(n: (typeof allNodes)[0]): Promise<void> {
-      const key = `${n.nodeId}`;
-      const antennaM = n.altitude != null ? n.altitude + 2 : 2;
-      try {
-        const geojson = await fetchViewshed(
-          n.latitude!,
-          n.longitude!,
-          TERRAIN_FETCH_RADIUS_KM,
-          antennaM,
-        );
-        // Always write to cache — preserves work even if cancelled so a
-        // subsequent toggle-on skips nodes already fetched.
-        viewshedCache.current.set(key, geojson);
-        pending.set(n.nodeId, "ready");
-      } catch {
-        pending.set(n.nodeId, "error");
-      }
-      if (!cancelled) setViewshedStatus(new Map(pending));
-    }
-
-    async function worker(): Promise<void> {
-      while (true) {
-        if (cancelled) break;
-        const idx = qi++;
-        if (idx >= queue.length) break;
-        await fetchOne(queue[idx]);
-      }
-    }
-
-    const CONCURRENCY = 3;
-    Promise.all(Array.from({ length: CONCURRENCY }, worker));
-
-    return () => {
-      cancelled = true;
-    };
-  }, [showCoverage, terrainMode, effectiveFocusedNodeId, mappableMesh, mappableMqtt]);
+  // Terrain viewsheds for live nodes. Placed after mappableMesh/mappableMqtt so they are in scope.
+  const { viewshedCache, viewshedStatus, refreshingTerrainNodes, refreshTerrain } = useViewsheds({
+    showCoverage,
+    terrainMode,
+    focusedNodeId: effectiveFocusedNodeId,
+    mappableMesh,
+    mappableMqtt,
+  });
 
   // Fetch viewsheds for visible proposals whenever terrain mode is active.
   // Uses same concurrency-limited queue pattern as the live node viewshed fetch.
@@ -561,126 +328,37 @@ export function MapPage({
     };
   }, [showProposals, terrainMode, proposals]);
 
-  // Build GeoJSON for proposal coverage — always separate from live node coverage.
-  // In terrain mode: use cached viewshed polygons. In circle mode: use preset radius circles.
-  const proposalCoverageGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    if (!showProposals) return mkFeatureCollection([]);
-    const features: GeoJSON.Feature[] = [];
-    for (const p of proposals) {
-      if (!p.visible) continue;
-      const radius = MODEM_PRESET_RADIUS_KM[p.modemPreset] ?? DEFAULT_RADIUS_KM;
-      if (terrainMode) {
-        const cached = proposalViewshedCache.current.get(p.id);
-        if (!cached) continue;
-        const poly =
-          radius < TERRAIN_FETCH_RADIUS_KM
-            ? clipViewshedToRadius(cached, p.lat, p.lon, radius)
-            : cached;
-        features.push({ ...poly, properties: { ...poly.properties, color: "#f59e0b" } });
-      } else {
-        features.push(buildCoverageCircle(p.lon, p.lat, radius, "#f59e0b", 64, false));
-      }
-    }
-    return mkFeatureCollection(features);
+  // Proposal coverage is always a separate layer from live node coverage.
+  // proposalViewshedStatus is in deps so the memo refreshes as terrain data arrives.
+  const proposalCoverageGeoJson = useMemo<GeoJSON.FeatureCollection>(
+    () =>
+      showProposals
+        ? buildProposalCoverageGeoJson(proposals, terrainMode, proposalViewshedCache.current)
+        : mkFeatureCollection([]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showProposals, terrainMode, proposals, proposalViewshedStatus]);
+    [showProposals, terrainMode, proposals, proposalViewshedStatus],
+  );
 
-  // Build GeoJSON coverage layer.
-  // In terrain mode: only show nodes whose polygon has been computed — no
-  // placeholder circles.  Nodes pop onto the map as their terrain arrives.
-  // In circle mode: show all nodes as geodesic circles immediately.
-  // Each MQTT node uses its own radius derived from its channelName; mesh nodes
-  // use the device config preset.  presetFilter hides nodes not on that preset.
-  // viewshedStatus is in deps so the memo refreshes as terrain data arrives.
+  // Live node coverage. viewshedStatus is in deps so the memo refreshes as terrain data arrives.
   const coverageGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     if (!showCoverage) return mkFeatureCollection([]);
-
-    const meshPreset = (() => {
-      const cfg = deviceConfigs?.get(deviceId ?? "");
-      return (
-        (cfg?.radioConfig as { lora?: { modemPreset?: number } } | undefined)?.lora?.modemPreset ??
-        null
-      );
-    })();
-
-    const features: GeoJSON.Feature[] = [];
-
-    // When a specific preset is selected the user can override the radius via the range
-    // buttons (coverageRadiusKm).  When showing all presets each node uses its own
-    // preset's default range so the circles are proportionally accurate.
-    const radiusFor = (preset: number | null) =>
-      presetFilter !== null
-        ? coverageRadiusKm
-        : preset != null
-          ? (MODEM_PRESET_RADIUS_KM[preset] ?? DEFAULT_RADIUS_KM)
-          : DEFAULT_RADIUS_KM;
-
-    // ── Mesh nodes ────────────────────────────────────────────────────────────
-    const meshToShow =
-      effectiveFocusedNodeId != null
-        ? mappableMesh.filter((n) => n.nodeId === effectiveFocusedNodeId)
-        : mappableMesh;
-    for (const n of meshToShow) {
-      if (presetFilter != null && meshPreset !== presetFilter) continue;
-      const color = nodeColor(n.nodeId);
-      const isFocused = n.nodeId === effectiveFocusedNodeId;
-      const radius = radiusFor(meshPreset);
-      const cached = viewshedCache.current.get(`${n.nodeId}`);
-      if (terrainMode) {
-        if (!cached) continue;
-        const poly =
-          radius < TERRAIN_FETCH_RADIUS_KM
-            ? clipViewshedToRadius(cached, n.latitude!, n.longitude!, radius)
-            : cached;
-        features.push({
-          ...poly,
-          properties: { ...poly.properties, color, focused: isFocused ? 1 : 0 },
-        });
-      } else {
-        features.push(buildCoverageCircle(n.longitude!, n.latitude!, radius, color, 64, isFocused));
-      }
-    }
-
-    // ── MQTT nodes — only included when explicitly enabled in coverage settings ──
-    if (showMqtt && coverageMqtt) {
-      const mqttToShow =
-        effectiveFocusedNodeId != null
-          ? mappableMqtt.filter((n) => n.nodeId === effectiveFocusedNodeId)
-          : mappableMqtt;
-      for (const n of mqttToShow) {
-        const nodePreset = channelNameToPreset(n.channelName);
-        if (presetFilter != null && nodePreset !== presetFilter) continue;
-        const color = nodeColor(n.nodeId);
-        const isFocused = n.nodeId === effectiveFocusedNodeId;
-        const radius = radiusFor(nodePreset);
-        const cached = viewshedCache.current.get(`${n.nodeId}`);
-        if (terrainMode) {
-          if (!cached) continue;
-          const poly =
-            radius < TERRAIN_FETCH_RADIUS_KM
-              ? clipViewshedToRadius(cached, n.latitude!, n.longitude!, radius)
-              : cached;
-          features.push({
-            ...poly,
-            properties: { ...poly.properties, color, focused: isFocused ? 1 : 0 },
-          });
-        } else {
-          features.push(
-            buildCoverageCircle(n.longitude!, n.latitude!, radius, color, 64, isFocused),
-          );
-        }
-      }
-    }
-
-    // ── Separate mode: render each node's polygon individually ───────────────
-    if (!coverageUnion) return mkFeatureCollection(features);
-
-    // ── Union mode: merge all polygons into one shape ─────────────────────────
-    // The result is a single filled area whose outer boundary traces the combined
-    // coverage footprint.  Overlapping regions disappear — no stacked outlines.
-    const isFocused = effectiveFocusedNodeId != null;
-    const color = isFocused ? nodeColor(effectiveFocusedNodeId!) : "#3b82f6";
-    return mergeCoveragePolygons(features, color, isFocused);
+    const cfg = deviceConfigs?.get(deviceId ?? "");
+    const meshPreset =
+      (cfg?.radioConfig as { lora?: { modemPreset?: number } } | undefined)?.lora?.modemPreset ??
+      null;
+    return buildNodeCoverageGeoJson({
+      mappableMesh,
+      mappableMqtt,
+      includeMqtt: showMqtt && coverageMqtt,
+      focusedNodeId: effectiveFocusedNodeId,
+      meshPreset,
+      presetFilter,
+      coverageRadiusKm,
+      terrainMode,
+      union: coverageUnion,
+      viewsheds: viewshedCache,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     showCoverage,
     terrainMode,
@@ -1031,44 +709,12 @@ export function MapPage({
 
             // Build a refresh callback only when terrain mode is on and the node
             // has a known position (needed to key the viewshed_cache row).
-            const refreshTerrain =
+            const onRefreshTerrain =
               terrainMode &&
               selected.source === "mesh" &&
               selected.node.latitude != null &&
               selected.node.longitude != null
-                ? async () => {
-                    const n = selected.node;
-                    const nodeId = n.nodeId;
-                    setRefreshingTerrainNodes((prev) => new Set(prev).add(nodeId));
-                    // 1. Evict the DB-cached viewshed polygon for this position
-                    await deleteViewshed(n.latitude!, n.longitude!, TERRAIN_FETCH_RADIUS_KM).catch(
-                      () => {
-                        /* ignore — we'll re-fetch regardless */
-                      },
-                    );
-                    // 2. Drop the in-memory polygon so the fetch loop doesn't skip it
-                    viewshedCache.current.delete(`${nodeId}`);
-                    // 3. Fetch the fresh viewshed directly (bypasses the loop queue)
-                    const antennaM = n.altitude != null ? n.altitude + 2 : 2;
-                    try {
-                      const geojson = await fetchViewshed(
-                        n.latitude!,
-                        n.longitude!,
-                        TERRAIN_FETCH_RADIUS_KM,
-                        antennaM,
-                      );
-                      viewshedCache.current.set(`${nodeId}`, geojson);
-                      setViewshedStatus((prev) => new Map(prev).set(nodeId, "ready"));
-                    } catch {
-                      setViewshedStatus((prev) => new Map(prev).set(nodeId, "error"));
-                    } finally {
-                      setRefreshingTerrainNodes((prev) => {
-                        const s = new Set(prev);
-                        s.delete(nodeId);
-                        return s;
-                      });
-                    }
-                  }
+                ? () => refreshTerrain(selected.node)
                 : undefined;
 
             return (
@@ -1131,30 +777,10 @@ export function MapPage({
                       pendingAction?.nodeId === selected.node.nodeId ? pendingAction.action : null
                     }
                     onRequestPosition={() => {
-                      if (!deviceId) return;
-                      setPendingAction({ nodeId: selected.node.nodeId, action: "ping" });
-                      foremanClient.send({
-                        type: "node:request-position",
-                        payload: { deviceId, nodeId: selected.node.nodeId },
-                      });
-                      setTimeout(
-                        () =>
-                          setPendingAction((p) => (p?.nodeId === selected.node.nodeId ? null : p)),
-                        15000,
-                      );
+                      if (deviceId) requestPosition(deviceId, selected.node.nodeId);
                     }}
                     onTraceroute={() => {
-                      if (!deviceId) return;
-                      setPendingAction({ nodeId: selected.node.nodeId, action: "traceroute" });
-                      foremanClient.send({
-                        type: "node:traceroute",
-                        payload: { deviceId, nodeId: selected.node.nodeId },
-                      });
-                      setTimeout(
-                        () =>
-                          setPendingAction((p) => (p?.nodeId === selected.node.nodeId ? null : p)),
-                        30000,
-                      );
+                      if (deviceId) requestTraceroute(deviceId, selected.node.nodeId);
                     }}
                     onMessage={
                       onMessage
@@ -1169,7 +795,7 @@ export function MapPage({
                         ? handleFocusCoverage
                         : undefined
                     }
-                    onRefreshTerrain={refreshTerrain}
+                    onRefreshTerrain={onRefreshTerrain}
                     terrainRefreshing={refreshingTerrainNodes.has(selected.node.nodeId)}
                   />
                 ) : (
@@ -1180,7 +806,7 @@ export function MapPage({
                         ? handleFocusCoverage
                         : undefined
                     }
-                    onRefreshTerrain={refreshTerrain}
+                    onRefreshTerrain={onRefreshTerrain}
                     terrainRefreshing={refreshingTerrainNodes.has(selected.node.nodeId)}
                   />
                 )}
@@ -1191,60 +817,13 @@ export function MapPage({
 
       {/* Traceroute + Coverage controls — top left, side by side */}
       <div className={styles.topControlsRow}>
-        {/* ── Traceroute panel ─────────────────────────────────────────── */}
-        <div className={controlStyles.controlPanel}>
-          {/* Simple row — always visible */}
-          <div className={controlStyles.controlRow}>
-            <span className={controlStyles.controlLabel}>Traceroutes:</span>
-
-            <span className={controlStyles.summaryPill}>
-              {AGE_OPTIONS.find((o) => o.hours === ageHours)?.label ?? `${ageHours}h`}
-            </span>
-
-            <button
-              className={onOffBtnClass(showTraceroutes)}
-              onClick={() => setShowTraceroutes((v) => !v)}
-              title={showTraceroutes ? "Hide traceroute lines" : "Show traceroute lines"}
-            >
-              {showTraceroutes ? "On" : "Off"}
-            </button>
-
-            <button
-              className={cx(ageFilterBtnClass(tracerouteExpanded), controlStyles.ageFilterBtnCaret)}
-              onClick={() => setTracerouteExpanded((v) => !v)}
-              title={tracerouteExpanded ? "Hide age options" : "Show age options"}
-            >
-              {tracerouteExpanded ? "▲" : "▼"}
-            </button>
-
-            <span className={styles.routeCountText}>
-              {showTraceroutes
-                ? `${traceroutes.length} route${traceroutes.length !== 1 ? "s" : ""}`
-                : "hidden"}
-            </span>
-          </div>
-
-          {/* Age row — shown when expanded */}
-          {tracerouteExpanded && (
-            <div className={cx(controlStyles.controlRow, controlStyles.advancedRow)}>
-              <span className={cx(controlStyles.controlLabel, controlStyles.controlLabelFlush)}>
-                Age:
-              </span>
-              {AGE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.label}
-                  className={ageFilterBtnClass(ageHours === opt.hours)}
-                  onClick={() => {
-                    setAgeHours(opt.hours);
-                    if (!showTraceroutes) setShowTraceroutes(true);
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <TraceroutePanel
+          showTraceroutes={showTraceroutes}
+          setShowTraceroutes={setShowTraceroutes}
+          ageHours={ageHours}
+          setAgeHours={setAgeHours}
+          routeCount={traceroutes.length}
+        />
 
         <MapControls
           deviceId={deviceId}
@@ -1372,12 +951,4 @@ export function MapPage({
       </div>
     </div>
   );
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function mkFeatureCollection(features: GeoJSON.Feature[]): GeoJSON.FeatureCollection {
-  return { type: "FeatureCollection", features };
 }
