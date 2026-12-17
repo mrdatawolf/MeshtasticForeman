@@ -52,15 +52,6 @@ function parseCacheDump(body: unknown): [string, string, number, string][] {
 }
 
 export async function registerTerrainCacheRoutes(app: FastifyInstance, db: PGlite) {
-  // Accept plain-text SQL bodies on the import endpoint (up to 100 MB)
-  app.addContentTypeParser(
-    "text/plain",
-    { parseAs: "string", bodyLimit: 100 * 1024 * 1024 },
-    (_req, body, done) => {
-      done(null, body);
-    },
-  );
-
   /**
    * GET /api/elevation-cache/export
    *
@@ -115,7 +106,7 @@ export async function registerTerrainCacheRoutes(app: FastifyInstance, db: PGlit
    * Accepts a SQL dump (Content-Type: text/plain) produced by the export
    * endpoint and merges it into the local cache.  Returns row counts.
    */
-  app.post("/api/elevation-cache/import", async (req, reply) => {
+  app.post("/api/elevation-cache/import", { bodyLimit: 100 * 1024 * 1024 }, async (req, reply) => {
     let rows: ReturnType<typeof parseCacheDump>;
     try {
       rows = parseCacheDump(req.body);

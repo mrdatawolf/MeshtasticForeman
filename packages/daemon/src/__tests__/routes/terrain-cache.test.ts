@@ -84,3 +84,22 @@ it("round trips multiple export batches with real column types", async () => {
     await db.close();
   }
 });
+
+it("limits large text bodies to the import route", async () => {
+  const db = new PGlite();
+  const app = Fastify();
+  await runMigrations(db);
+  await registerTerrainCacheRoutes(app, db);
+  app.post("/unrelated", async () => ({ ok: true }));
+  try {
+    const payload = "-- " + "x".repeat(1024 * 1024) + "\n";
+    const request = { method: "POST" as const, headers: { "content-type": "text/plain" }, payload };
+    const imported = await app.inject({ ...request, url: "/api/elevation-cache/import" });
+    expect(imported.statusCode).toBe(200);
+    expect(imported.json()).toEqual({ rowsBefore: 0, rowsAfter: 0, added: 0 });
+    expect((await app.inject({ ...request, url: "/unrelated" })).statusCode).toBe(413);
+  } finally {
+    await app.close();
+    await db.close();
+  }
+});

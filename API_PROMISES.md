@@ -269,7 +269,7 @@ ordered by latitude/longitude keys, with upserts in batches of 500. Attachment f
 
 ### POST /api/elevation-cache/import
 
-**Body:** Nonempty SQL string, `Content-Type: text/plain` (parser limit: 100 MiB).
+**Body:** Nonempty SQL string, `Content-Type: text/plain` (route body limit: 100 MiB).
 Only the export format is accepted: leading comment lines followed by elevation-cache
 INSERT batches with the exported conflict clause. The complete body is parsed before
 writing; SQL from the body is never executed. Keys require four decimal places,

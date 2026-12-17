@@ -19,6 +19,7 @@ import { registerDebugRoutes } from "./routes/debug.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerProposalRoutes } from "./routes/proposals.js";
+import { registerTerrainCacheRoutes } from "./routes/terrain-cache.js";
 import { registerWsRoute, type WsRouteHandle } from "./routes/websocket.js";
 
 import type { FastifyInstance } from "fastify";
@@ -235,6 +236,8 @@ export async function main(isStopping = () => shuttingDown) {
   await registerProposalRoutes(app, db);
   if (isStopping()) return;
   await registerHealthRoutes(app, db, mqttGateway);
+  if (isStopping()) return;
+  await registerTerrainCacheRoutes(app, db);
   if (isStopping()) return;
   wsHandle = await registerWsRoute(app, deviceManager, mqttGateway, db);
   if (isStopping()) return;

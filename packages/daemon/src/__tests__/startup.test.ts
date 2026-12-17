@@ -43,6 +43,9 @@ vi.mock("../routes/analytics.js", () => ({ registerAnalyticsRoutes: h.stage("ana
 vi.mock("../routes/coverage.js", () => ({ registerCoverageRoutes: h.stage("coverage") }));
 vi.mock("../routes/proposals.js", () => ({ registerProposalRoutes: h.stage("proposals") }));
 vi.mock("../routes/health.js", () => ({ registerHealthRoutes: h.stage("health") }));
+vi.mock("../routes/terrain-cache.js", () => ({
+  registerTerrainCacheRoutes: h.stage("terrain-cache"),
+}));
 vi.mock("../routes/websocket.js", () => ({ registerWsRoute: h.stage("websocket") }));
 import { main } from "../index.js";
 const stages = [
@@ -56,6 +59,7 @@ const stages = [
   "coverage",
   "proposals",
   "health",
+  "terrain-cache",
   "websocket",
   "listen",
 ];

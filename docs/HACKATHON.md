@@ -66,14 +66,6 @@ TASK-063 observed an invalid port producing a fatal unopened-port close error. H
 - Size: **M**. Device needed: **Yes**.
 - Source: Already proposed as TASK-067; TASK-063 handoff (hardware needed for connected-device regression check).
 
-### Remove request-supplied SQL execution
-
-The elevation cache import endpoint executes SQL supplied in the HTTP body on the unauthenticated API. This security fix awaits approval: the human must choose removal or validated row import before implementation.
-
-- Likely files: `packages/daemon/src/routes/terrain-cache.ts`, `API_PROMISES.md`.
-- Size: **M**. Device needed: **No**.
-- Source: Already proposed as TASK-068; TASK-059 handoff.
-
 ## MQTT
 
 ### Explore message delivery confirmation
@@ -102,4 +94,4 @@ The root-level contributor guide does not match the /guide/ sidebar key, and inc
 - Size: **M**. Device needed: **No**.
 - Source: TASK-058 and TASK-062 handoffs; orchestrator-confirmed site follow-ups.
 
-Source task records are under `tasks/review/` (TASK-056–064 and TASK-066), `tasks/proposed/` (TASK-054, TASK-055, TASK-067, TASK-068), and `tasks/completed/` (TASK-046). [Issue #46](https://github.com/mrdatawolf/MeshtasticForeman/issues/46) still needs supported-runtime verification; this list does not assert that it is closed.
+Source task records are under `tasks/review/` (TASK-056–064 and TASK-066), `tasks/proposed/` (TASK-054, TASK-055, TASK-067), and `tasks/completed/` (TASK-046 and TASK-068). [Issue #46](https://github.com/mrdatawolf/MeshtasticForeman/issues/46) still needs supported-runtime verification; this list does not assert that it is closed.
