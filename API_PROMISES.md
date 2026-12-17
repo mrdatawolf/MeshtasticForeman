@@ -218,13 +218,13 @@ validation errors; lookup failures propagate as server errors.
 
 **Query Parameters:**
 
-| Param | Type | Required | Description |
-| --- | --- | --- | --- |
-| `lat` | number | Yes | Latitude, -90..90 |
-| `lon` | number | Yes | Longitude, -180..180 |
-| `altitudeM` | number | No | Antenna height above ground, >= 0; default 2 |
-| `radiusKm` | number | No | 0.5..50; default 10 |
-| `radials` | integer | No | 8..72; default 36 |
+| Param       | Type    | Required | Description                                  |
+| ----------- | ------- | -------- | -------------------------------------------- |
+| `lat`       | number  | Yes      | Latitude, -90..90                            |
+| `lon`       | number  | Yes      | Longitude, -180..180                         |
+| `altitudeM` | number  | No       | Antenna height above ground, >= 0; default 2 |
+| `radiusKm`  | number  | No       | 0.5..50; default 10                          |
+| `radials`   | integer | No       | 8..72; default 36                            |
 
 All numeric inputs must be finite.
 
@@ -270,18 +270,25 @@ ordered by latitude/longitude keys, with upserts in batches of 500. Attachment f
 ### POST /api/elevation-cache/import
 
 **Body:** Nonempty SQL string, `Content-Type: text/plain` (parser limit: 100 MiB).
-Intended input is the export dump. The handler executes supplied SQL between `BEGIN` and
-`COMMIT`; it does not validate that statements affect only the elevation cache.
+Only the export format is accepted: leading comment lines followed by elevation-cache
+INSERT batches with the exported conflict clause. The complete body is parsed before
+writing; SQL from the body is never executed. Keys require four decimal places,
+elevation must be finite, and cached_at must be parseable. No separate row-count limit applies.
+Validated rows are merged with parameterized queries in one transaction.
 
 **Returns:** `200 OK`:
 
 ```ts
-{ rowsBefore: number; rowsAfter: number; added: number }
+{
+  rowsBefore: number;
+  rowsAfter: number;
+  added: number;
+}
 ```
 
 Counts refer to elevation-cache rows; `added` is the difference, not the number updated.
-Invalid/empty bodies return `400` with `{ error: "Expected a SQL dump as a text/plain body" }`.
-SQL errors propagate as server errors. Import does not invalidate in-memory elevation values.
+Invalid/empty bodies and unsupported statements return `400` with `{ error: string }`
+and nothing written. Bodies over 100 MiB return `413`. Database errors roll back the import. Import does not invalidate in-memory elevation values.
 
 ---
 
@@ -291,13 +298,13 @@ SQL errors propagate as server errors. Import does not invalidate in-memory elev
 
 **Query Parameters:**
 
-| Param | Type | Required | Description |
-| --- | --- | --- | --- |
-| `since` | string | No | Time window, default `24h`; invalid values mean no time filter |
-| `deviceId` | UUID | No | Filter to one device |
-| `portnum` | string | No | Exact PortNum name; empty means no filter |
-| `limit` | integer | No | 1..5000, default 500 |
-| `offset` | integer | No | 0..5000, default 0 |
+| Param      | Type    | Required | Description                                                    |
+| ---------- | ------- | -------- | -------------------------------------------------------------- |
+| `since`    | string  | No       | Time window, default `24h`; invalid values mean no time filter |
+| `deviceId` | UUID    | No       | Filter to one device                                           |
+| `portnum`  | string  | No       | Exact PortNum name; empty means no filter                      |
+| `limit`    | integer | No       | 1..5000, default 500                                           |
+| `offset`   | integer | No       | 0..5000, default 0                                             |
 
 **Returns:** `200 OK`, newest reception first:
 
@@ -315,7 +322,8 @@ SQL errors propagate as server errors. Import does not invalidate in-memory elev
   hopLimit: number | null;
   hopStart: number | null;
   viaMqtt: boolean;
-}[]
+}
+[];
 ```
 
 Invalid query fields return `400` validation errors.
