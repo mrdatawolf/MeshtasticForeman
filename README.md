@@ -21,6 +21,8 @@ It also acts as an **MQTT gateway** — if you set a broker in `.env`, it re-enc
 
 ## Quick start
 
+See [Setup & configuration](docs/SETUP.md) for full setup instructions.
+
 ```sh
 cp .env.example .env        # set MESHTASTIC_PORT at minimum
 pnpm install
@@ -48,10 +50,3 @@ See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for setup, workflow, and PR expec
 ## Thanks
 
 None of this would exist without the [Meshtastic](https://meshtastic.org) team and community — they built the firmware, protocol, and client libraries this project builds on top of.
-
-
----
-
-*Setup instructions for this project are maintained in [SETUP.md](SETUP.md). The setup documentation above may be outdated — please refer to SETUP.md for the current process.*
-
-<!-- project-brain-setup-pointer -->
