@@ -33,6 +33,8 @@ pnpm --filter @foreman/web build
 pnpm --filter @foreman/daemon build
 ```
 
+See the [contributor guide](../docs/CONTRIBUTOR_GUIDE.md) for where to change things.
+
 ## Project conventions
 
 - User-defined variables belong in the root `.env` file.

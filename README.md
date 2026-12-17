@@ -37,6 +37,7 @@ Pre-built installers for Windows and Linux are on the [Releases](../../releases)
 | | |
 |--|--|
 | [Setup & configuration](docs/SETUP.md) | Full env vars, installer options, production build |
+| [Contributor guide](docs/CONTRIBUTOR_GUIDE.md) | Where to change things, with examples |
 | [Architecture](docs/ARCHITECTURE.md) | How the daemon, frontend, and MQTT gateway fit together |
 | [API reference](API_PROMISES.md) | Every REST endpoint and WebSocket command with inputs and return shapes |
 | [Roadmap](docs/ROADMAP.md) | What works today and what's being explored |
