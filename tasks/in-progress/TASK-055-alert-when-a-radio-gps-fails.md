@@ -1,7 +1,7 @@
 # TASK-055: Alert when a radio's GPS fails
 
 Owner role: Implementer (daemon), interface-designer (frontend)
-Assigned agent:
+Assigned agent: openai-coder (Codex CLI)
 Proposed by: Claude, at Patrick Moon's request
 Proposed date: 2026-11-06
 Approved by: Patrick
@@ -105,6 +105,45 @@ fix. Run heavy commands under a memory cap.
 - The timer restarts on every connect, so a daemon restart delays the alert.
 - Testing a real failure may need the antenna blocked or the GPS unplugged, which only
   Patrick can do.
+
+## Plan step 2 evidence (orchestrator, real radio, 2026-12-16)
+
+Read-only observation script (`@meshtastic/core` `MeshDevice` on
+`/dev/ttyACM0`, firmware 2.7.26, ~5 min, indoors):
+
+- Own node `2239116222`. `Config.PositionConfig`: `gpsMode: 1` (ENABLED;
+  0 = DISABLED, 2 = NOT_PRESENT), `fixedPosition: false`,
+  `positionBroadcastSecs: 0` (firmware default, 900 s),
+  `positionBroadcastSmartEnabled: false`, `gpsUpdateInterval: 0`.
+- The radio had **no fix**. Its own NodeDB position and its one own
+  `onPositionPacket` (sent during config) had **no `latitudeI`/`longitudeI`**,
+  `locationSource: 0` (LOC_UNSET), all DOP/sats 0, but **`time` = the current
+  clock** (1797492693 = 07:31:33Z). **`time` is not evidence of a fix.**
+  This coordinate-less own position is what the current daemon logs as
+  "rejected malformed position packet" (`adaptPosition` returns null).
+- No further own position packets arrived in the ~4 min after config
+  (consistent with the 900 s default interval and no fix).
+- Peers (70 packets): `locationSource` 1 = MANUAL (16; `time` often 0 or
+  old), 2 = INTERNAL GPS (48), 3 = EXTERNAL (5), 0 = UNSET (2). A working GPS
+  peer (3706212191) re-sent every ~75 s with `time` advancing and `PDOP`
+  set.
+- Not observable here: a radio *with* a fix, or one *losing* a fix (whether
+  the firmware keeps re-sending the last coordinates with a fresh `time`).
+  Needs Patrick to put the radio where it can get a fix.
+
+Orchestrator guidance for implementation (Patrick may override):
+
+- A fix = own-node position with non-zero `latitudeI`/`longitudeI` **and**
+  `locationSource` INTERNAL (2) or EXTERNAL (3). MANUAL/UNSET never count.
+  Fix time = when the daemon receives it (the packet `time` is unreliable).
+- "Stopped arriving" limit, a starting default **to be confirmed by Patrick**:
+  3 × effective broadcast interval (`positionBroadcastSecs`, or 900 s when 0),
+  i.e. 45 min by default. If smart broadcast is on, use the same max interval.
+- `gpsMode` DISABLED or NOT_PRESENT → never alert. Do not use the deprecated
+  `gpsEnabled` field (it reads `false` here even though GPS is enabled).
+- The coordinate-less own position should not be logged as "malformed". It
+  is the normal no-fix report, so treat it as "no fix" for this feature. Keep
+  any other change to `adaptPosition` minimal.
 
 ## Blocker
 
