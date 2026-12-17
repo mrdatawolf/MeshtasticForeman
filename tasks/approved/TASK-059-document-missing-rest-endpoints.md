@@ -1,4 +1,4 @@
-# TASK-050: Document the REST endpoints missing from API_PROMISES.md
+# TASK-059: Document the REST endpoints missing from API_PROMISES.md
 
 Owner role: Implementer
 Assigned agent:
@@ -59,6 +59,12 @@ Read each handler; document; re-run the cross-check.
 Scripted route-vs-doc cross-check (grep registered paths, grep the doc) shows no gaps.
 
 ## Risks and assumptions
+
+- Written before rebasing onto upstream TASK-047–055 (2026-12-16). Re-verify
+  the findings above against current `main` before implementing.
+- Upstream added a Debug page (CONTRACT-013, `routes/debug.ts`); include
+  its routes in the cross-check. `API_PROMISES.md` now already mentions
+  health/ready — the missing list may be shorter.
 
 - If any route looks unfinished or internal-only (e.g. `proposals`), note it
   in the handoff instead of guessing its contract — discuss with the human.

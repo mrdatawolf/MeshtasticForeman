@@ -1,4 +1,4 @@
-# TASK-047: Consolidate setup documentation into one canonical source
+# TASK-056: Consolidate setup documentation into one canonical source
 
 Owner role: Implementer
 Assigned agent:
@@ -48,8 +48,8 @@ The same pattern fits here.
 
 ### Excluded
 
-- Correcting the environment variable table contents (TASK-048).
-- Architecture/roadmap duplication (TASK-049).
+- Correcting the environment variable table contents (TASK-057).
+- Architecture/roadmap duplication (TASK-058).
 
 ## Plan
 

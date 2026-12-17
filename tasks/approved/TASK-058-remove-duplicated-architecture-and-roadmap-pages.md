@@ -1,4 +1,4 @@
-# TASK-049: Remove duplicated architecture and roadmap pages on the docs site
+# TASK-058: Remove duplicated architecture and roadmap pages on the docs site
 
 Owner role: Implementer
 Assigned agent:
@@ -22,7 +22,7 @@ Dependencies: None
 - `docs/guide/roadmap.md` (35 lines) is a separate, shorter roadmap than
   `docs/ROADMAP.md` (251 lines, including the maintainability stages now
   fully completed as TASK-001–035).
-- Same `@include` pattern as TASK-015 / TASK-047 applies.
+- Same `@include` pattern as TASK-015 / TASK-056 applies.
 
 ## Scope
 

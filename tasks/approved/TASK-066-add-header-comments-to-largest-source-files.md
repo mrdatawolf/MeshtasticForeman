@@ -1,4 +1,4 @@
-# TASK-057: Add responsibility header comments to the largest source files
+# TASK-066: Add responsibility header comments to the largest source files
 
 Owner role: Implementer
 Assigned agent:
@@ -8,7 +8,7 @@ Approved by: Patrick
 Approved date: 2026-12-16
 Related contracts: None
 Related ADRs: None
-Dependencies: TASK-053 (shares terminology)
+Dependencies: TASK-062 (shares terminology)
 
 ## Desired outcome
 
@@ -69,6 +69,11 @@ Read each file; write header; run `pnpm format:check` and `pnpm lint`.
 `git diff` shows only comment lines; CI commands pass.
 
 ## Risks and assumptions
+
+- Written before rebasing onto upstream TASK-047–055 (2026-12-16). Re-verify
+  the findings above against current `main` before implementing.
+- `AppShell.tsx`, `DeviceMenu.tsx`, `device-manager.ts`, and
+  `websocket.ts` changed upstream; recompute the size table first.
 
 Inaccurate comments are worse than none — reviewer must spot-check claims
 against the code.

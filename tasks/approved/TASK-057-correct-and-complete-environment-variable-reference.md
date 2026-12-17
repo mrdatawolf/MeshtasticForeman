@@ -1,4 +1,4 @@
-# TASK-048: Correct and complete the environment variable reference
+# TASK-057: Correct and complete the environment variable reference
 
 Owner role: Implementer
 Assigned agent:
@@ -8,7 +8,7 @@ Approved by: Patrick
 Approved date: 2026-12-16
 Related contracts: CONTRACT-003
 Related ADRs: None
-Dependencies: TASK-047 (edits land in the canonical setup file)
+Dependencies: TASK-056 (edits land in the canonical setup file)
 
 ## Desired outcome
 

@@ -1,4 +1,4 @@
-# TASK-056: Create a hackathon starter task list
+# TASK-065: Create a hackathon starter task list
 
 Owner role: Implementer
 Assigned agent:
@@ -8,7 +8,7 @@ Approved by: Patrick
 Approved date: 2026-12-16
 Related contracts: None
 Related ADRs: None
-Dependencies: TASK-047 through TASK-055, TASK-057 (harvest their handoffs)
+Dependencies: TASK-056 through TASK-064, TASK-066 (harvest their handoffs)
 
 ## Desired outcome
 
@@ -21,7 +21,7 @@ than being handed assignments.
 Decided (Patrick, 2026-12-16): part of the hackathon is deciding what to
 improve, so this is *input to that discussion*, not a pre-picked backlog.
 Sources: `docs/ROADMAP.md` "Product roadmap", problem points uncovered while
-doing TASK-047–057 (e.g. no device-less dev mode, very large page
+doing TASK-056–057 (e.g. no device-less dev mode, very large page
 components, undocumented routes), and anything raised in implementation
 handoffs.
 

@@ -1,4 +1,4 @@
-# TASK-054: Document working without a Meshtastic device
+# TASK-063: Document working without a Meshtastic device
 
 Owner role: Implementer
 Assigned agent:
@@ -54,6 +54,13 @@ document.
 Actually run each scenario; paste observed log lines in the handoff.
 
 ## Risks and assumptions
+
+- Written before rebasing onto upstream TASK-047–055 (2026-12-16). Re-verify
+  the findings above against current `main` before implementing.
+- Upstream TASK-052 (completed) changed `start-api` restart behavior, and
+  TASK-054 (proposed: "stop cleanly during startup and listen before radio
+  connect") directly affects device-less startup. Read both first; if
+  TASK-054 lands first, document the post-054 behavior.
 
 - **Discussion point:** if a bad port puts the daemon into a crash/restart
   loop, that's a real usability bug for the hackathon — raise it as a

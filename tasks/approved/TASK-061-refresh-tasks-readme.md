@@ -1,4 +1,4 @@
-# TASK-052: Refresh tasks/README.md to reflect the current board
+# TASK-061: Refresh tasks/README.md to reflect the current board
 
 Owner role: Implementer
 Assigned agent:
@@ -20,7 +20,7 @@ point-in-time narrative.
 The README is a 2026-08-24 snapshot: it says TASK-001–035 are "all currently
 in `tasks/proposed/`", lists CONTRACT-004–010 as "drafted, Proposed, awaiting
 Patrick", and records branch-specific commit hashes and Codex sandbox notes.
-All 46 tasks are now in `completed/`.
+TASK-001–053 are now in `completed/`; TASK-054/055 are proposed.
 
 ## Scope
 
@@ -35,7 +35,7 @@ All 46 tasks are now in `completed/`.
 
 ### Excluded
 
-- Changing the lifecycle itself (see TASK-055 for human-contributor process).
+- Changing the lifecycle itself (see TASK-064 for human-contributor process).
 
 ## Plan
 

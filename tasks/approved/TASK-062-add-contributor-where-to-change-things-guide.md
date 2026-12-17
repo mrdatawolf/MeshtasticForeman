@@ -1,4 +1,4 @@
-# TASK-053: Add a contributor "where to change things" guide
+# TASK-062: Add a contributor "where to change things" guide
 
 Owner role: Implementer
 Assigned agent:
@@ -8,7 +8,7 @@ Approved by: Patrick
 Approved date: 2026-12-16
 Related contracts: None
 Related ADRs: None
-Dependencies: TASK-051
+Dependencies: TASK-060
 
 ## Desired outcome
 
