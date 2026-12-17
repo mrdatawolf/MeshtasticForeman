@@ -40,6 +40,7 @@ Pre-built installers for Windows and Linux are on the [Releases](../../releases)
 | [Contributor guide](docs/CONTRIBUTOR_GUIDE.md) | Where to change things, with examples |
 | [Architecture](docs/ARCHITECTURE.md) | How the daemon, frontend, and MQTT gateway fit together |
 | [API reference](API_PROMISES.md) | Every REST endpoint and WebSocket command with inputs and return shapes |
+| [Hackathon candidates](docs/HACKATHON.md) | Evidence-based ideas for the group to discuss |
 | [Roadmap](docs/ROADMAP.md) | What works today and what's being explored |
 
 ## Contributing
