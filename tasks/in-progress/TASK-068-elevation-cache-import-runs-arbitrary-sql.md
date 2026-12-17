@@ -1,7 +1,7 @@
 # TASK-068: Stop the elevation cache import endpoint from running arbitrary SQL
 
 Owner role: Implementer
-Assigned agent:
+Assigned agent: openai-coder (Codex CLI)
 Proposed by: Claude (found while verifying TASK-059)
 Proposed date: 2026-12-16
 Approved by: Patrick

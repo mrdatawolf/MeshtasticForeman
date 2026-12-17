@@ -1,7 +1,7 @@
 # TASK-067: A serial port that cannot be opened crashes the daemon
 
 Owner role: Implementer
-Assigned agent:
+Assigned agent: openai-coder (Codex CLI)
 Proposed by: Claude (found while doing TASK-063)
 Proposed date: 2026-12-16
 Approved by: Patrick
