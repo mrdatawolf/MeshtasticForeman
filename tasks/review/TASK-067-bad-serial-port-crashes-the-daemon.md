@@ -83,13 +83,7 @@ no regression.
 
 ## Blocker
 
-**Blocked on hardware access (needs Patrick).** The last acceptance criterion
-("a real transport failure on a connected device still behaves as today") and the
-real-radio regression run need `/dev/ttyACM0`, which Patrick's running
-`meshtasticforeman-api.service` (PID 2008) holds open. A test run got
-`Cannot lock port`. To unblock: stop that service briefly (or allow the
-orchestrator to), then the orchestrator re-runs the real-radio check below and
-moves this task to review. Everything else is done and verified.
+None. (Radio freed by Patrick 2026-12-16; 500 decided for the docs.)
 
 ## Implementation handoff
 
@@ -194,6 +188,35 @@ Documentation updated: this handoff; existing docs/SETUP.md change retained.
 - Busy port (bonus): with `/dev/ttyACM0` held by the running service, the
   daemon logged `Cannot lock port` and kept serving. That is the "port busy"
   case from the Included scope.
+
+### Changes after human decision
+
+Patrick decided on 2026-12-16 that the docs should show 500. Updated the
+POST /api/devices/connect errors row in API_PROMISES.md and added the full
+Fastify error-body example (statusCode, error, message) using the reported
+/dev/ttyNOPE9 failure. Corrected the general HTTP status-code table's
+device-unreachable claim as well; readiness's 503 remains unchanged. This
+resolves the documentation discrepancy noted above.
+
+Validation: inspected packages/daemon/src/routes/devices.ts: the handler
+handles ConnectCancelledError as 409 and rethrows ordinary connection errors
+to Fastify. Searched all API_PROMISES.md occurrences of 503; no remaining
+connect-route 503 claim. No runtime tests were needed for this documentation
+follow-up. No deviations; existing real-radio validation risks remain.
+
+### Real-radio validation (Claude, 2026-12-16)
+
+- Real daemon on `/dev/ttyACM0` through the new `openSerialTransport`:
+  connected and configured (`hw_model` 99, firmware `2.7.26.54e0d8d`),
+  SIGTERM → exit 0. Repeated in four more runs during TASK-054/055 checks,
+  all connected normally.
+- **Not done: the "real transport failure on a connected device" criterion
+  (left unticked).** It needs the USB cable pulled during a live connection,
+  which the orchestrator can't do. Evidence instead: after a successful
+  open, the code path is unchanged (`new TransportNodeSerial(port)`, same as
+  upstream `create()`), and the existing test "surfaces an unexpected serial
+  read rejection as a transport:error event" passes. Patrick: unplug
+  during a live connection at acceptance if you want hardware proof.
 
 ## Review
 

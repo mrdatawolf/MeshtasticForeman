@@ -432,7 +432,17 @@ DeviceInfo;
 | Status | Condition                                 |
 | ------ | ----------------------------------------- |
 | `400`  | Missing or invalid `port` / `name`        |
-| `503`  | Port already in use or device unreachable |
+| `500`  | Port already in use or device unreachable |
+
+Ordinary connection failures propagate to Fastify's default error handler, for example:
+
+```json
+{
+  "statusCode": 500,
+  "error": "Internal Server Error",
+  "message": "Error: No such file or directory, cannot open /dev/ttyNOPE9"
+}
+```
 
 **Source:** [routes/devices.ts](packages/daemon/src/routes/devices.ts)
 
@@ -1731,4 +1741,5 @@ plain-string validation response.
 | `400` | Bad request — invalid parameters or body                                                       |
 | `404` | Resource not found                                                                             |
 | `409` | Conflict — a debug tool's requirement is not met or one is running, or a connect was cancelled |
-| `503` | Service unavailable — device unreachable or DB not ready                                       |
+| `500` | Internal server error — includes port already in use or device unreachable during connect |
+| `503` | Service unavailable — DB not ready |

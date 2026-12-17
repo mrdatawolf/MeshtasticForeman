@@ -289,7 +289,10 @@ to one of the defined shapes.
   starting up** (before routes are registered): not observable as a defined
   response at all — the TCP connection is refused or the request never
   reaches a handler, since Fastify hasn't started listening yet
-  (`app.listen()` is the last startup step before routes become reachable).
+  (`app.listen()` runs after route registration and before the radio
+  connection starts). Once listening, the endpoints are reachable while the
+  radio connects in the background; readiness does not depend on serial
+  connectivity, which is excluded from this contract's scope.
   This is existing, unremarkable Fastify/Node behavior, not a new failure
   mode this contract introduces.
 

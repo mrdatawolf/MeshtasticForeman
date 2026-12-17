@@ -53,10 +53,10 @@ run on 2026-11-06, the API took about 60 seconds to come up.
 
 ## Acceptance criteria
 
-- [ ] A stop during the radio connection logs `shutdown complete` and no `FATAL` line.
+- [x] A stop during the radio connection logs `shutdown complete` and no `FATAL` line.
 - [x] A stop before the server listens does the same.
-- [ ] The API answers while the radio is still connecting.
-- [ ] The WebSocket client gets correct device status during and after the connection.
+- [x] The API answers while the radio is still connecting.
+- [x] The WebSocket client gets correct device status during and after the connection.
 - [x] A real startup failure, such as a bad `API_PORT`, still exits 1 through `fatalError()`.
 - [x] A failed radio connection does not stop the API from running.
 
@@ -73,15 +73,7 @@ service during startup and checks the journal. Run heavy commands under a memory
 
 ## Blocker
 
-**Blocked on hardware access (needs Patrick).** Three criteria need a real radio
-that takes a while to connect: a stop *during* the radio connection, the API
-answering while the radio is still connecting, and WebSocket device status
-during and after the connection. `/dev/ttyACM0` is held by Patrick's running
-`meshtasticforeman-api.service` (same blocker as TASK-067). A fake port fails
-instantly, so it can't stand in for a slow connect.
-
-**Human decision needed:** see Codex's CONTRACT-010 question below (whether to
-reword the "`app.listen` is the last startup step" statement).
+None. (Radio freed by Patrick 2026-12-16; CONTRACT-010 wording decided: update it.)
 
 ## Implementation handoff
 
@@ -167,6 +159,36 @@ This implementation handoff. Implementation remains unaccepted and in-progress.
   `fatalError` while shutting down; the WebSocket snapshot now reports
   `DeviceManager.getDeviceStatus()` instead of a connected/disconnected
   boolean.
+
+### Changes after human decision
+
+Patrick decided on 2026-12-16 to update CONTRACT-010. Reworded only the
+inaccurate startup-order statement in Failure behavior: routes are registered
+before listening, radio connection starts afterward in the background, and
+readiness excludes serial connectivity. This resolves the contract wording
+decision requested above. Neither the contract nor docs/contracts/README.md
+defines an amendment-log convention, so the dated decision is recorded here.
+
+Validation: inspected packages/daemon/src/index.ts and the contract's scope;
+confirmed app.listen precedes the unawaited connect/reconnect calls. No code
+changes or runtime tests were needed for this documentation follow-up. No
+deviations; existing hardware-validation risks remain.
+
+### Real-radio validation (Claude, 2026-12-16, `/dev/ttyACM0`, firmware 2.7.26)
+
+Temporary `PGLITE_DIR`, MQTT off, separate `API_PORT`s; the root `.env` and real data were untouched.
+
+- Log order: `daemon listening` → `auto-connecting` → `DeviceConnected`.
+  `/api/health` 200 and `/api/ready` 200 `healthy` on every poll (6 × 0.4 s)
+  from the moment it listened, while the radio was connecting.
+- WebSocket client attached right after listening: `device:list` →
+  `connecting`, then `device:status` → `connected` at +0.29 s, and
+  `connected` again at +18.6 s after config. Correct during and after.
+- SIGTERM immediately after `auto-connecting` was logged: every shutdown
+  step completed, `shutdown complete`, exit 0, no `FATAL`. Note: the
+  cancelled connect then logs `failed to connect to device … PGlite worker`
+  at error level, because the database closes before the connect attempt
+  unwinds. It's harmless but noisy; recorded rather than fixed (outside scope).
 
 ## Review
 
