@@ -1,7 +1,7 @@
 # TASK-057: Correct and complete the environment variable reference
 
 Owner role: Implementer
-Assigned agent:
+Assigned agent: openai-coder (Codex CLI)
 Proposed by: Claude (hackathon-readiness documentation review)
 Proposed date: 2026-12-16
 Approved by: Patrick
