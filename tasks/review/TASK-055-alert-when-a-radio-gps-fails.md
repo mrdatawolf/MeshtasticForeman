@@ -71,16 +71,16 @@ without MQTT.
 ## Acceptance criteria
 
 - [ ] With no MQTT broker configured, a real GPS fix is recorded.
-- [ ] A manually set position does not count as a fix.
-- [ ] With `GPS_FIX_TIMEOUT_MINUTES` unset, the timeout is 30 minutes.
-- [ ] An invalid `GPS_FIX_TIMEOUT_MINUTES` fails the same way as other bad config.
-- [ ] No fix within the timeout reports failed, and not before.
-- [ ] A fix that stops arriving reports failed once past the limit.
+- [x] A manually set position does not count as a fix.
+- [x] With `GPS_FIX_TIMEOUT_MINUTES` unset, the timeout is 30 minutes.
+- [x] An invalid `GPS_FIX_TIMEOUT_MINUTES` fails the same way as other bad config.
+- [x] No fix within the timeout reports failed, and not before.
+- [x] A fix that stops arriving reports failed once past the limit.
 - [ ] A stationary radio that is working normally does not report failed.
-- [ ] A radio with GPS mode Disabled or Not present never reports failed.
+- [x] A radio with GPS mode Disabled or Not present never reports failed.
 - [ ] A new fix clears the state without a reload.
 - [ ] A radio that is not responding shows only that, with no GPS failure.
-- [ ] With several radios, the header names each affected radio.
+- [x] With several radios, the header names each affected radio.
 - [ ] The header shows both indicators correctly when different radios are affected.
 - [ ] The display fits at phone width and meets the text contrast target.
 
@@ -151,7 +151,95 @@ None.
 
 ## Implementation handoff
 
-Not started.
+Task: TASK-055
+Implementer: Codex (openai-coder)
+Date: 2026-12-16
+
+### Changes made
+
+- DeviceManager tracks own INTERNAL/EXTERNAL nonzero-coordinate fixes without MQTT, using receipt time. Normal coordinate-less own reports are ignored without malformed-packet warnings. MQTT gateway position caching remains intact.
+- Added first-fix and stopped-arriving timers, cleared on disconnect and shutdown, with GPS mode exclusions and recovery. `gpsFailed` is carried by both WebSocket device events through DeviceInfo; not-responding suppresses it.
+- Added Debug failure, GPS menu explanation and amber header button naming affected radios and opening Debug.
+- Added validated GPS_FIX_TIMEOUT_MINUTES and passed it from the entry point to DeviceManager.
+
+### Validation performed
+
+- Daemon targeted config, Debug and GPS timer tests: 46 passed. Final GPS timer rerun: 3 passed.
+- Daemon full suite initially: 386 passed, one WebSocket fixture failure (missing new method). Fixed fixture; subsequent complete DeviceManager plus WebSocket suites: 80 passed, including new packet filtering coverage.
+- Web full suite: 155 passed, including six new indicator tests and text contrast tests.
+- Shared full suite: 31 passed.
+- Direct tsc --noEmit passed in daemon, web and shared. ESLint and Prettier checks passed for changed TypeScript/CSS files. git diff --check passed.
+- No serial device opened; root .env and git index were not modified. Full pnpm commands remain for orchestrator.
+
+### Acceptance criteria evidence
+
+- Fake-timer tests cover first deadline boundary, recovery, stopped-arriving boundary, disabled/not-present exclusion and cleanup.
+- DeviceManager packet test covers MQTT-free tracking, MANUAL/UNSET/peer rejection, coordinate-less reports, INTERNAL/EXTERNAL fixes and disconnect reset.
+- Config tests cover default, positive override and invalid values.
+- Header tests cover affected names, healthy state, clearing, Debug navigation, alert semantics and not-responding precedence. Contrast suite passed.
+- Hardware-dependent stationary-radio behavior and actual MQTT on/off operation remain unverified. Phone layout and simultaneous different-radio indicators require browser verification.
+
+### Assumptions and deviations
+
+- `gpsStoppedArrivingLimitMs` holds the provisional three-times-effective-interval rule, using 900 seconds for zero. Patrick must confirm it with hardware, including smart broadcast.
+- Shared DeviceInfo uses an optional field for compatibility with existing producers/fixtures; daemon WebSocket payloads always supply a boolean.
+- GPS detail timestamp now records receipt time. Existing per-fix status refresh remains, while timer failure transitions emit once.
+- No CONTRACT-013 amendment; task remains in-progress as instructed.
+
+### Unresolved risks
+
+- Remaining hardware checks: enabled GPS cold start with MQTT absent and present; blocked-sky timeout; obtaining a fix and clearing the alert; stopping fixes after acquisition; stationary and smart-broadcast operation beyond the stale threshold; verify whether firmware repeats stale coordinates as real fixes.
+- Remaining browser checks: desktop and phone widths, long/multiple names, both indicators for different radios, Debug navigation and live clearing.
+- Full pnpm format:check, lint, build and test remain for orchestrator. The full daemon run was not repeated after the fixture fix; affected suites passed separately.
+- NodeDB positions are not counted as fresh fixes; live own position packets establish receipt-time evidence.
+
+### Documentation updated
+
+.env.example, docs/SETUP.md environment table and GPS user guidance, API_PROMISES.md.
+
+
+### Orchestrator validation and changes (Claude, 2026-12-16)
+
+The first Codex run stopped without writing code; the second implemented the
+task. Patrick asked the orchestrator to take over where Codex falls short, so
+the orchestrator made these small fixes directly:
+
+- `docs/SETUP.md`: "GPS no fix: <name>" broke the VitePress build (Vue read
+  `<name>` as an unclosed tag), so it now reads `_radio name_`.
+- **Bug fix:** the battery-update `device:status` in
+  `device/telemetry-handler.ts` built its own payload without `gpsFailed`
+  (seen live as `gpsFailed=undefined`), which could clear the indicator on
+  every battery change. Added `isGpsFailed` to `TelemetryHandlerDeps` and
+  the payload, and made `DeviceInfo.gpsFailed` required in
+  `packages/shared/src/types.ts` (like `notResponding`) so the compiler
+  catches any future emitter that omits it. Three web test fixtures gained
+  `gpsFailed: false`.
+
+Checks: `pnpm format:check`, `pnpm lint`, `pnpm build` (including docs), and
+`pnpm test` all exit 0 (shared 31, web 155, daemon 388).
+
+**Real radio** (`/dev/ttyACM0`, GPS Enabled, no fix indoors, MQTT off,
+`GPS_FIX_TIMEOUT_MINUTES=1`): WebSocket `gpsFailed` stayed `false` until
++59.9 s, then `true`; `GET /api/debug/checks` GPS → `fail`, "GPS fix deadline
+expired"; no more "rejected malformed position packet" log lines; SIGTERM exit
+0. The second `device:status` at +59.9 s is the existing
+configure-completed `connected` emit (configure takes about 60 s on this
+radio), not a duplicate GPS change.
+
+**Still needs Patrick (unticked criteria):**
+
+- A radio that can get a fix (outdoors or by a window), to confirm a real fix
+  is recorded without MQTT, that a new fix clears the state, and that a
+  stationary working radio does not false-alarm. This also confirms the
+  assumption that the radio passes its own periodic position broadcasts to
+  the API client. If it does not, a working GPS would be flagged after the
+  limit.
+- Confirm or replace the provisional "stopped arriving" limit:
+  `gpsStoppedArrivingLimitMs` = 3 × broadcast interval (45 min at the
+  default).
+- Browser check at desktop and phone width with both indicators showing for
+  different radios (no browser available to the orchestrator). Contrast unit
+  tests pass.
 
 ## Review
 

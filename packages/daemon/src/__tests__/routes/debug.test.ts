@@ -37,6 +37,7 @@ function makeManager(portHeld = true) {
       configured: false,
     })),
     getMyNodeId: vi.fn(() => undefined),
+    isGpsFailed: vi.fn(() => false),
     hasGpsPosition: vi.fn(() => false),
     requestConfig: vi.fn(() => portHeld),
     reconnect: vi.fn(),

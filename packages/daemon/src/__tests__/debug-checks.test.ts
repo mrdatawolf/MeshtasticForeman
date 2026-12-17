@@ -338,6 +338,7 @@ describe("collectDebugChecks", () => {
   const deviceManager = {
     getConnectionFacts: vi.fn(() => released),
     getMyNodeId: vi.fn(() => undefined),
+    isGpsFailed: vi.fn(() => false),
     hasGpsPosition: vi.fn(() => false),
   };
   const inspector: PortInspector = {

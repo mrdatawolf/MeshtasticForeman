@@ -1743,3 +1743,7 @@ plain-string validation response.
 | `409` | Conflict — a debug tool's requirement is not met or one is running, or a connect was cancelled |
 | `500` | Internal server error — includes port already in use or device unreachable during connect |
 | `503` | Service unavailable — DB not ready |
+
+### GPS fix health
+
+WebSocket `device:status` and `device:list` device entries include `gpsFailed`, a boolean beside `notResponding`. It is false while the radio is not responding. Enabled GPS fails after `GPS_FIX_TIMEOUT_MINUTES` (default 30) without a first fix, or three effective broadcast intervals without another fix (900 seconds per interval when configured as zero). Only own-node nonzero coordinates with INTERNAL/EXTERNAL location source count; deadlines use daemon receipt time. A new fix clears failure. Debug reports fail while GPS failure is active.

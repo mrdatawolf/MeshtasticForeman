@@ -34,6 +34,7 @@ export interface DeviceFacts extends ConnectionFacts {
   portPresent: boolean | null;
   portAccessible: boolean | null;
   ownNodeId: number | null;
+  gpsFailed?: boolean;
   hasGpsPosition: boolean;
   gpsMode: string | null;
   firmware: string | null;
@@ -209,6 +210,11 @@ function gpsModeLabel(mode: string | null): string {
 function gpsCheck(facts: DeviceFacts): DebugCheck {
   const { id, title } = { id: "gps", title: "GPS" };
   const label = gpsModeLabel(facts.gpsMode);
+  if (facts.gpsFailed)
+    return check(id, title, "fail", "GPS fix deadline expired.", {
+      cause: "No recent GPS fix arrived.",
+      fix: "Give the radio a clear view of the sky.",
+    });
   if (facts.hasGpsPosition) {
     return check(id, title, "pass", `A position arrived this session. Saved mode: ${label}.`);
   }
@@ -352,7 +358,10 @@ interface SavedDeviceRow {
 
 export interface DebugCheckDeps {
   db: PGlite;
-  deviceManager: Pick<DeviceManager, "getConnectionFacts" | "getMyNodeId" | "hasGpsPosition">;
+  deviceManager: Pick<
+    DeviceManager,
+    "getConnectionFacts" | "getMyNodeId" | "hasGpsPosition" | "isGpsFailed"
+  >;
   mqttGateway: Pick<MqttGateway, "isRunning" | "connected"> | null;
   inspector: PortInspector;
   coreVersion: string | null;
@@ -395,6 +404,7 @@ export async function collectDebugChecks(
         portPresent,
         portAccessible: portPresent === true ? await deps.inspector.canOpen(row.port) : null,
         ownNodeId: deps.deviceManager.getMyNodeId(row.id) ?? null,
+        gpsFailed: deps.deviceManager.isGpsFailed(row.id),
         hasGpsPosition: deps.deviceManager.hasGpsPosition(row.id),
         gpsMode: row.gps_mode,
         firmware: row.firmware,

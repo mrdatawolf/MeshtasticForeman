@@ -11,6 +11,7 @@ function device(overrides: Partial<DeviceInfo> & { id: string }): DeviceInfo {
     port: `/dev/${overrides.id}`,
     status: "connected",
     notResponding: false,
+    gpsFailed: false,
     connectedAt: null,
     lastSeenAt: null,
     hardwareModel: null,

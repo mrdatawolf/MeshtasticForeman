@@ -9,6 +9,7 @@ const repoRoot = resolve(import.meta.dirname, "../../../..");
 describe("daemon configuration", () => {
   it("applies every current runtime default when variables are unset", () => {
     expect(loadConfig({})).toEqual({
+      gpsFixTimeoutMinutes: 30,
       api: {
         port: 3750,
         host: "0.0.0.0",

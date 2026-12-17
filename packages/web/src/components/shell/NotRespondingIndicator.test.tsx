@@ -13,6 +13,7 @@ function device(name: string, notResponding: boolean): DeviceInfo {
     port: `/dev/${name}`,
     status: "connected",
     notResponding,
+    gpsFailed: false,
     connectedAt: null,
     lastSeenAt: null,
     hardwareModel: null,

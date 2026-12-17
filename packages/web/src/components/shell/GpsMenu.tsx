@@ -38,6 +38,11 @@ export function GpsMenu({ devices, pending, setPending, onOpenDebug }: Props) {
               <div key={device.id}>
                 <div className={styles.menuSection}>
                   <span className={styles.menuSectionLabel}>{device.port}</span>
+                  {device.gpsFailed && !device.notResponding && (
+                    <p>
+                      GPS no fix: the fix deadline expired. Give the radio a clear view of the sky.
+                    </p>
+                  )}
                   {device.gpsDetail ? (
                     <table className={gpsStyles.gpsTable}>
                       <tbody>
@@ -85,9 +90,9 @@ export function GpsMenu({ devices, pending, setPending, onOpenDebug }: Props) {
                         ))}
                       </tbody>
                     </table>
-                  ) : (
+                  ) : !device.gpsFailed ? (
                     <span className={gpsStyles.gpsWaiting}>Waiting for GPS fix…</span>
-                  )}
+                  ) : null}
                   {device.ownNodeId != null && (
                     <button
                       className={`${gpsStyles.gpsRefreshBtn} ${

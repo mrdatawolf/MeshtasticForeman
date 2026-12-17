@@ -193,7 +193,10 @@ export async function main(isStopping = () => shuttingDown) {
   if (isStopping()) return;
 
   // 3. Device manager (owns all serial/TCP connections)
-  deviceManager = new DeviceManager(db, { bot: config.bot });
+  deviceManager = new DeviceManager(db, {
+    bot: config.bot,
+    gpsFixTimeoutMinutes: config.gpsFixTimeoutMinutes,
+  });
   deviceManager.on("transport:error", (err: unknown) => {
     void fatalError("serial transport failure", err);
   });

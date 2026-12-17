@@ -86,6 +86,7 @@ Daemon defaults come from [`daemonConfigSchema`](../packages/daemon/src/config.t
 
 | Variable         | Default in code                                | `.env.example` (where different) | Description                                               |
 | ---------------- | ---------------------------------------------- | -------------------------------- | --------------------------------------------------------- |
+| `GPS_FIX_TIMEOUT_MINUTES` | `30` | — | Positive integer minutes to wait for the first GPS fix. |
 | `API_PORT`       | `3750`                                         | —                                | Daemon HTTP port and Vite proxy target port.              |
 | `API_HOST`       | `0.0.0.0`                                      | —                                | Daemon bind address.                                      |
 | `API_URI`        | `http://localhost`                             | —                                | Vite proxy base URI; API_PORT is appended.                |
@@ -203,3 +204,7 @@ that is still responding can be restarted with `meshtastic --port <port> --reboo
 ## Installers
 
 Pre-built installers for Windows and Linux are available on the [Releases](../../releases) page.
+
+### GPS failure alerts
+
+An amber “GPS no fix: _radio name_” header button opens Debug when an enabled GPS misses its first-fix deadline (30 minutes by default), or stops reporting fixes for three broadcast intervals (45 minutes with the firmware default). The GPS menu explains the failure. A new real fix clears it. Disabled and not-present GPS modes never alert. Not responding takes precedence for the same radio. Tracking works without MQTT and restarts on connection.

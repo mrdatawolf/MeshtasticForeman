@@ -112,6 +112,7 @@ export async function registerWsRoute(
             name: d.name,
             port: d.port,
             status: deviceManager.getDeviceStatus(d.id),
+            gpsFailed: deviceManager.isGpsFailed(d.id),
             notResponding: deviceManager.isNotResponding(d.id),
             connectedAt: live?.connectedAt ?? null,
             lastSeenAt: live?.connectedAt ?? d.last_seen ?? null,

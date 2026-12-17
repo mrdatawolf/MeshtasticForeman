@@ -31,6 +31,7 @@ import { foremanClient } from "../../ws/client.js";
 
 import appShellStyles from "./AppShell.module.css";
 import { DeviceMenu } from "./DeviceMenu.js";
+import { GpsFailedIndicator } from "./GpsFailedIndicator.js";
 import { GpsMenu } from "./GpsMenu.js";
 import { LastSeenFilter } from "./LastSeenFilter.js";
 import { MainNavigation } from "./MainNavigation.js";
@@ -197,6 +198,7 @@ export function AppShell({
           totalCount={totalNodeCount}
           onChange={handleLastSeenChange}
         />
+        <GpsFailedIndicator devices={devices} onOpenDebug={() => navigate("debug")} />
         <NotRespondingIndicator devices={devices} onOpenDebug={() => navigate("debug")} />
         <GpsMenu
           devices={devices}

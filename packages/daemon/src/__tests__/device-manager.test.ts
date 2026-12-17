@@ -1103,6 +1103,40 @@ describe("DeviceManager", () => {
       return rows[0];
     }
 
+    it("tracks own real fixes without MQTT and excludes manual, unset and peer positions", async () => {
+      const { id, name } = await seedKnownRadio();
+      await manager.connect(PORT, name, id);
+      getFakeEvents().onMyNodeInfo.dispatch({ myNodeNum: 123 });
+      for (const locationSource of [0, 1]) {
+        getFakeEvents().onPositionPacket.dispatch({
+          from: 123,
+          data: { latitudeI: 100, longitudeI: 200, locationSource },
+        });
+        expect(manager.hasGpsPosition(id)).toBe(false);
+      }
+      getFakeEvents().onPositionPacket.dispatch({
+        from: 456,
+        data: { latitudeI: 100, longitudeI: 200, locationSource: 2 },
+      });
+      expect(manager.hasGpsPosition(id)).toBe(false);
+      getFakeEvents().onPositionPacket.dispatch({
+        from: 123,
+        data: { locationSource: 0, time: 123456 },
+      });
+      expect(manager.hasGpsPosition(id)).toBe(false);
+      for (const locationSource of [2, 3]) {
+        getFakeEvents().onPositionPacket.dispatch({
+          from: 123,
+          data: { latitudeI: 100, longitudeI: 200, locationSource, time: 0 },
+        });
+        expect(manager.hasGpsPosition(id)).toBe(true);
+        expect(manager.getGpsDetail(id)?.locationSource).toBe(locationSource);
+      }
+      await settle();
+      await manager.disconnect(id);
+      expect(manager.hasGpsPosition(id)).toBe(false);
+    });
+
     it("carries the known version on every status event, on every path", async () => {
       const { Types } = await import("@meshtastic/core");
       const gateway = fakeGateway();

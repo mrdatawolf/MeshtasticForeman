@@ -21,6 +21,7 @@ export interface TelemetryHandlerDeps {
   hasGpsPosition: (deviceId: string) => boolean;
   getGpsDetail: (deviceId: string) => GpsDetail | undefined;
   isNotResponding: (deviceId: string) => boolean;
+  isGpsFailed: (deviceId: string) => boolean;
 }
 
 export async function handleTelemetry(
@@ -55,6 +56,7 @@ export async function handleTelemetry(
       port: device.port,
       status: "connected",
       notResponding: deps.isNotResponding(deviceId),
+      gpsFailed: deps.isGpsFailed(deviceId),
       connectedAt: device.connectedAt,
       lastSeenAt: null,
       hardwareModel: row?.hw_model ?? null,

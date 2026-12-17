@@ -27,6 +27,7 @@ function stubManager(silentIds: string[]): DeviceManager {
     getDevice: (id: string) => ({ id, connectedAt: "2026-11-06T00:00:00.000Z" }),
     getDeviceStatus: (id: string) => (id === "hung" ? "connecting" : "connected"),
     getBatteryLevel: () => null,
+    isGpsFailed: () => false,
     hasGpsPosition: () => false,
     getGpsDetail: () => null,
     getMyNodeId: () => undefined,

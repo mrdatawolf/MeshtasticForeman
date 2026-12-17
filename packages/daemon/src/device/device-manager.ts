@@ -217,6 +217,10 @@ export class DeviceManager extends EventEmitter {
   /** Most recent battery level (0–100) for each device */
   private batteryLevels = new Map<string, number>();
   /** Devices that have sent a valid GPS fix this session */
+  private gpsTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private gpsFailed = new Set<string>();
+  private gpsLastFix = new Map<string, number>();
+  private gpsSettings = new Map<string, { gpsMode: number; positionBroadcastSecs: number }>();
   private gpsAcquired = new Set<string>();
   /** Latest GPS detail per device */
   private gpsDetails = new Map<string, GpsDetail>();
@@ -237,22 +241,13 @@ export class DeviceManager extends EventEmitter {
 
   constructor(
     private readonly db: PGlite,
-    private readonly config: Pick<DaemonConfig, "bot">,
+    private readonly config: Pick<DaemonConfig, "bot" | "gpsFixTimeoutMinutes">,
   ) {
     super();
   }
 
   setMqttGateway(gateway: MqttGateway): void {
     this.mqttGateway = gateway;
-    gateway.on("gps:position", (deviceId: string, detail: GpsDetail) => {
-      this.gpsAcquired.add(deviceId);
-      this.gpsDetails.set(deviceId, detail);
-      const device = this.devices.get(deviceId);
-      // Re-emit status on every fix so the frontend GPS panel stays current
-      if (device) {
-        this._emitStatus(deviceId, device.name, device.port, "connected", device.connectedAt);
-      }
-    });
   }
 
   /** Reconnect all devices that were saved in the DB from a previous run. */
@@ -470,6 +465,40 @@ export class DeviceManager extends EventEmitter {
     });
 
     meshDevice.events.onPositionPacket.subscribe((rawPacket: unknown) => {
+      const raw = rawPacket as { from?: number; data?: Record<string, number> };
+      if (this.devices.get(id) !== device) return;
+      if (raw.from === this.myNodeIds.get(id) && raw.data) {
+        const pos = raw.data;
+        if (pos.latitudeI && pos.longitudeI && [2, 3].includes(pos.locationSource)) {
+          this.gpsAcquired.add(id);
+          this.gpsLastFix.set(id, Date.now());
+          this.gpsDetails.set(id, {
+            latitude: pos.latitudeI / 1e7,
+            longitude: pos.longitudeI / 1e7,
+            altitude: pos.altitude ?? null,
+            satsInView: pos.satsInView || null,
+            fixType: pos.fixType || null,
+            fixQuality: pos.fixQuality || null,
+            pdop: pos.PDOP || null,
+            hdop: pos.HDOP || null,
+            locationSource: pos.locationSource,
+            gpsTimestamp: new Date().toISOString(),
+          });
+          const wasFailed = this.gpsFailed.has(id);
+          this._syncGps(id);
+          if (!wasFailed) {
+            const reported = this.reportedStatus.get(id);
+            this._emitStatus(
+              id,
+              device.name,
+              device.port,
+              reported?.status ?? "connected",
+              device.connectedAt,
+            );
+          }
+        }
+        if (pos.latitudeI == null && pos.longitudeI == null) return;
+      }
       const pkt = adaptPosition(rawPacket);
       if (pkt === null) {
         log.warn(
@@ -575,6 +604,10 @@ export class DeviceManager extends EventEmitter {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     meshDevice.events.onConfigPacket.subscribe((pkt: any) => {
+      if (pkt?.payloadVariant?.case === "position" && this.devices.get(id) === device) {
+        this.gpsSettings.set(id, pkt.payloadVariant.value);
+        this._syncGps(id);
+      }
       handleConfigPacket(this._configurationDeps(), id, name, pkt).catch((err) =>
         log.error(
           { deviceId: id, operation: "handle-config-packet", err },
@@ -635,6 +668,7 @@ export class DeviceManager extends EventEmitter {
           hasGpsPosition: (deviceId) => this.gpsAcquired.has(deviceId),
           getGpsDetail: (deviceId) => this.gpsDetails.get(deviceId),
           isNotResponding: (deviceId) => this.isNotResponding(deviceId),
+          isGpsFailed: (deviceId) => this.isGpsFailed(deviceId),
         },
         id,
         name,
@@ -727,6 +761,7 @@ export class DeviceManager extends EventEmitter {
       this.devices.delete(deviceId);
       this.myNodeIds.delete(deviceId);
       this.batteryLevels.delete(deviceId);
+      this._clearGps(deviceId);
       this.gpsAcquired.delete(deviceId);
       this.gpsDetails.delete(deviceId);
       this.mqttGateway?.detachDevice(deviceId);
@@ -878,6 +913,8 @@ export class DeviceManager extends EventEmitter {
    */
   async shutdown(): Promise<void> {
     this.shuttingDown = true;
+    for (const timer of this.gpsTimers.values()) clearTimeout(timer);
+    this.gpsTimers.clear();
 
     for (const timer of this.watchdogTimers.values()) clearInterval(timer);
     this.watchdogTimers.clear();
@@ -912,6 +949,51 @@ export class DeviceManager extends EventEmitter {
 
   getBatteryLevel(id: string): number | null {
     return this.batteryLevels.get(id) ?? null;
+  }
+
+  isGpsFailed(id: string): boolean {
+    return this.gpsFailed.has(id) && !this.isNotResponding(id);
+  }
+
+  private _clearGps(id: string): void {
+    clearTimeout(this.gpsTimers.get(id));
+    this.gpsTimers.delete(id);
+    this.gpsFailed.delete(id);
+    this.gpsLastFix.delete(id);
+    this.gpsSettings.delete(id);
+  }
+
+  private _syncGps(id: string): void {
+    clearTimeout(this.gpsTimers.get(id));
+    this.gpsTimers.delete(id);
+    const device = this.devices.get(id);
+    if (!device || this.shuttingDown) return;
+    const settings = this.gpsSettings.get(id);
+    const last = this.gpsLastFix.get(id);
+    const due =
+      last == null
+        ? Date.parse(device.connectedAt) + (this.config.gpsFixTimeoutMinutes ?? 30) * 60_000
+        : last + gpsStoppedArrivingLimitMs(settings?.positionBroadcastSecs ?? 0);
+    const failed = settings?.gpsMode === 1 && Date.now() >= due;
+    const changed = failed !== this.gpsFailed.has(id);
+    if (failed) this.gpsFailed.add(id);
+    else this.gpsFailed.delete(id);
+    if (settings?.gpsMode === 1 && !failed) {
+      this.gpsTimers.set(
+        id,
+        setTimeout(() => this._syncGps(id), Math.max(1, due - Date.now())),
+      );
+    }
+    if (changed) {
+      const reported = this.reportedStatus.get(id);
+      this._emitStatus(
+        id,
+        device.name,
+        device.port,
+        reported?.status ?? "connected",
+        device.connectedAt,
+      );
+    }
   }
 
   hasGpsPosition(id: string): boolean {
@@ -1115,6 +1197,7 @@ export class DeviceManager extends EventEmitter {
         port,
         status,
         notResponding,
+        gpsFailed: this.isGpsFailed(id),
         connectedAt: connectedAt ?? null,
         lastSeenAt: null,
         hardwareModel: versions?.hardwareModel ?? null,
@@ -1171,6 +1254,7 @@ export class DeviceManager extends EventEmitter {
       this.devices.delete(deviceId);
       this.myNodeIds.delete(deviceId);
       this.batteryLevels.delete(deviceId);
+      this._clearGps(deviceId);
       this.gpsAcquired.delete(deviceId);
       this.gpsDetails.delete(deviceId);
       this.mqttGateway?.detachDevice(deviceId);
@@ -1276,4 +1360,9 @@ export class DeviceManager extends EventEmitter {
       this._emitStatus(deviceId, device.name, device.port, "connected", device.connectedAt);
     }
   }
+}
+
+/** Provisional default awaiting Patrick’s hardware confirmation. */
+export function gpsStoppedArrivingLimitMs(seconds: number): number {
+  return 3 * (seconds > 0 ? seconds : 900) * 1000;
 }
