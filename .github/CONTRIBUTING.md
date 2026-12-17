@@ -2,6 +2,12 @@
 
 Thanks for contributing.
 
+## How this repo is run
+
+For now, human contributors open issues and pull requests and do not need task files. The task/contract/ADR lifecycle governs AI-agent work; the maintainer may create task files for human PRs at their discretion.
+
+AI-agent rules live in [CLAUDE.md](../CLAUDE.md), [AGENTS.md](../AGENTS.md), and [docs/workflow/](../docs/workflow/). Use the [PR template](PULL_REQUEST_TEMPLATE.md) and [issue templates](ISSUE_TEMPLATE/) when contributing.
+
 ## Before you start
 
 - Search existing issues and pull requests before opening a new one.

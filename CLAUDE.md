@@ -1,5 +1,7 @@
 all user defined variables will be held in root .env file.
 
+Human contributors: see [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) for the contributor workflow.
+
 # Project AI Handbook
 
 This repository uses a human-led, specialist-agent development process. The human
