@@ -10,7 +10,6 @@ import { EventEmitter } from "node:events";
 
 import { PGlite } from "@electric-sql/pglite";
 import { Types } from "@meshtastic/core";
-import { TransportNodeSerial } from "@meshtastic/transport-node-serial";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runMigrations } from "../db/migrations.js";
@@ -19,6 +18,7 @@ import {
   DeviceManager,
   ProbeInterruptedError,
 } from "../device/device-manager.js";
+import { openSerialTransport } from "../device/open-serial-transport.js";
 import { runRawProbe } from "../device/raw-probe.js";
 
 import type { RawProbeReading } from "../device/raw-probe.js";
@@ -50,8 +50,8 @@ interface FakeMeshDevice {
   events: Record<string, { dispatch(data: unknown): void }>;
 }
 
-vi.mock("@meshtastic/transport-node-serial", () => ({
-  TransportNodeSerial: { create: vi.fn() },
+vi.mock("../device/open-serial-transport.js", () => ({
+  openSerialTransport: vi.fn(),
 }));
 
 vi.mock("../device/raw-probe.js", async (importOriginal) => ({
@@ -130,7 +130,7 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
-const createTransport = vi.mocked(TransportNodeSerial.create);
+const createTransport = vi.mocked(openSerialTransport);
 const probeRunner = vi.mocked(runRawProbe);
 
 /** Resolves to the rejection, so a connect can fail before the test gets to it. */

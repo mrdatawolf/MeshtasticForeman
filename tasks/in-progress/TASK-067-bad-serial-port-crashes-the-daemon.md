@@ -62,10 +62,10 @@ or upstream in `@meshtastic/transport-node-serial`.
 
 ## Acceptance criteria
 
-- [ ] `MESHTASTIC_PORT=/dev/does-not-exist` → daemon stays up, `/api/health` 200.
-- [ ] `POST /api/devices/connect` with a bad port returns an error response and the daemon stays up.
+- [x] `MESHTASTIC_PORT=/dev/does-not-exist` → daemon stays up, `/api/health` 200.
+- [x] `POST /api/devices/connect` with a bad port returns an error response and the daemon stays up.
 - [ ] A real transport failure on a connected device still behaves as today.
-- [ ] Regression test added; `pnpm test` passes.
+- [x] Regression test added; `pnpm test` passes.
 
 ## Validation requirements
 
@@ -83,11 +83,117 @@ no regression.
 
 ## Blocker
 
-None.
+**Blocked on hardware access (needs Patrick).** The last acceptance criterion
+("a real transport failure on a connected device still behaves as today") and the
+real-radio regression run need `/dev/ttyACM0`, which Patrick's running
+`meshtasticforeman-api.service` (PID 2008) holds open. A test run got
+`Cannot lock port`. To unblock: stop that service briefly (or allow the
+orchestrator to), then the orchestrator re-runs the real-radio check below and
+moves this task to review. Everything else is done and verified.
 
 ## Implementation handoff
 
-Not started.
+Task: TASK-067
+Implementer: Codex (openai-coder)
+Date: 2026-12-16
+
+### Changes made
+
+Added a local serial factory using explicit open with a callback, constructing the
+upstream transport only on success. DeviceManager uses it for all connects.
+No node_modules edits or global error suppression. Connected transport handling,
+including `transport:error`, is unchanged.
+
+Dependency trace: `@meshtastic/transport-node-serial/dist/mod.js`, static
+`create()`, installs a once-error listener that calls `port.close()` before
+rejecting. `@serialport/stream/dist/index.js:232-235` calls `_asyncError` when
+close finds an unopened port. The resulting asynchronous error has no remaining
+factory listener. Avoiding that factory prevents the second error entirely.
+
+### Validation performed
+
+Targeted `vitest run src/device/open-serial-transport.test.ts`: 2 tests passed.
+Tests cover failed open with a close mock that throws `Port is not open` and
+successful construction of the unchanged transport. Prettier applied to changed
+TypeScript files. Daemon `tsc --noEmit` blocked by syntax errors in
+`src/routes/terrain-cache.ts` (outside scope, concurrent work).
+
+### Acceptance criteria evidence
+
+Factory failure rejects without calling close or constructing a transport.
+DeviceManager's existing catch emits error status and rethrows. Acceptance
+checkboxes remain unchecked pending integrated verification.
+
+### Assumptions and deviations
+
+Route inspection: POST /api/devices/connect rethrows ordinary open failures to
+Fastify, yielding its default HTTP 500 response (statusCode, error, message).
+This response behavior is unchanged; it was inspected, not exercised live.
+Task remains in-progress as explicitly instructed.
+
+### Unresolved risks
+
+Remaining checks: integrated DeviceManager failed-status/no-fatal regression,
+HTTP bad-port response and subsequent health 200, startup with
+MESHTASTIC_PORT=/dev/does-not-exist and temporary database/MQTT disabled,
+connected-device fatal transport regression, full format/lint/build/test checks,
+and real-radio connect/disconnect validation by orchestrator. No radio opened.
+Existing factory mocks have now been adapted to the local factory boundary. An upstream report remains worthwhile.
+
+### Documentation updated
+
+Updated docs/SETUP.md bad-port warning to describe handled failure.
+API response semantics unchanged; API_PROMISES.md unchanged.
+
+### Changes after orchestrator check
+
+Updated device-manager.test.ts and device-manager-debug.test.ts to mock
+openSerialTransport, including rejection overrides and call-count assertions.
+The seam moved because the upstream static create implementation itself causes
+the unsafe close; retaining its invocation would reintroduce the defect.
+No production mock detection or global factory patching was introduced. Existing
+assertions and the serialport constructor guard remain intact.
+
+Validation: full daemon `./node_modules/.bin/vitest run` passed: 24 files,
+367 tests. Daemon `./node_modules/.bin/tsc --noEmit` passed. Root direct ESLint
+and Prettier --check passed on both changed test files, device-manager.ts,
+open-serial-transport.ts and open-serial-transport.test.ts. Package-local Prettier
+was absent, so the root binary was used. A redundant two-worker suite was also
+started while the first run had not yet reported results.
+
+Acceptance evidence: factory regressions and all existing DeviceManager tests
+pass. Checkboxes remain unchecked because live acceptance and workspace-wide
+pnpm test have not been verified here.
+
+Remaining orchestrator checks: workspace pnpm format:check, lint, build and test;
+startup with MESHTASTIC_PORT=/dev/does-not-exist, temporary database and MQTT
+disabled followed by health 200; bad-port POST error followed by health 200;
+real-radio connect/disconnect and connected-device transport-failure behavior.
+No radio opened, root .env changed, task moved, or git writes performed.
+Prettier passed on this handoff and docs/SETUP.md after formatting the latter.
+Documentation updated: this handoff; existing docs/SETUP.md change retained.
+
+### Orchestrator validation (Claude)
+
+- `pnpm format:check`, `pnpm lint`, `pnpm build`, `pnpm test` all exit 0 with
+  TASK-067 and TASK-068 combined (shared 31, web 149, daemon 368).
+- Code check: `open-serial-transport.ts` matches upstream
+  `TransportNodeSerial.create()` (`@meshtastic/transport-node-serial` 0.0.2
+  `dist/mod.js` lines 20–37: same `SerialPort` options and constructor) except
+  that a failed open no longer calls `close()` on the unopened port.
+  `serialport` is a declared daemon dependency.
+- Real daemon, `MESHTASTIC_PORT=/dev/ttyFAKE0`, temporary `PGLITE_DIR`, MQTT off,
+  `API_PORT=3791`: alive after 25 s, `/api/health` 200 `{"status":"ok"}`, log shows
+  `failed to connect to device … cannot open /dev/ttyFAKE0` and no `FATAL`;
+  SIGTERM → `shutdown complete`, exit 0. (Before this task: exit 1 at ~9 s.)
+- `POST /api/devices/connect {"port":"/dev/ttyNOPE9"}` → `500`
+  `{"message":"Error: No such file or directory, cannot open /dev/ttyNOPE9"}`;
+  daemon still alive 8 s later. Note: `API_PROMISES.md` lists `503` for
+  "port in use or device unreachable", so the doc and the code disagree.
+  Not changed here; for Patrick to decide which is right.
+- Busy port (bonus): with `/dev/ttyACM0` held by the running service, the
+  daemon logged `Cannot lock port` and kept serving. That is the "port busy"
+  case from the Included scope.
 
 ## Review
 

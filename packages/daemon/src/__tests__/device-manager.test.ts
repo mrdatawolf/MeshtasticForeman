@@ -1,7 +1,7 @@
 /**
  * DeviceManager unit tests
  *
- * All serial I/O is mocked — TransportNodeSerial.create() returns a fake
+ * All serial I/O is mocked — openSerialTransport() returns a fake
  * transport, and new MeshDevice() returns a controllable fake with event
  * dispatchers we can call directly.  The database is a real PGlite in-memory
  * instance with the full migration schema applied.
@@ -55,15 +55,13 @@ const { mockDevice, mockTransport, makeDispatcher } = vi.hoisted(() => {
 // Module mocks
 // ---------------------------------------------------------------------------
 
-vi.mock("@meshtastic/transport-node-serial", () => ({
-  TransportNodeSerial: {
-    create: vi.fn().mockImplementation(async () => ({
-      disconnect: vi.fn().mockResolvedValue(undefined),
-      fromDevice: {
-        pipeTo: mockTransport.pipeTo,
-      },
-    })),
-  },
+vi.mock("../device/open-serial-transport.js", () => ({
+  openSerialTransport: vi.fn().mockImplementation(async () => ({
+    disconnect: vi.fn().mockResolvedValue(undefined),
+    fromDevice: {
+      pipeTo: mockTransport.pipeTo,
+    },
+  })),
 }));
 
 vi.mock("@meshtastic/core", async (importOriginal) => {
@@ -355,8 +353,8 @@ describe("DeviceManager", () => {
     });
 
     it("survives a failing port gracefully", async () => {
-      const { TransportNodeSerial } = await import("@meshtastic/transport-node-serial");
-      (TransportNodeSerial.create as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      const { openSerialTransport } = await import("../device/open-serial-transport.js");
+      (openSerialTransport as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
         new Error("port not found"),
       );
 
@@ -1128,8 +1126,8 @@ describe("DeviceManager", () => {
       // A dropped connection, and then a failed reconnect.
       getFakeEvents().onDeviceStatus.dispatch(Types.DeviceStatusEnum.DeviceDisconnected);
       await settle();
-      const { TransportNodeSerial } = await import("@meshtastic/transport-node-serial");
-      vi.mocked(TransportNodeSerial.create).mockRejectedValueOnce(new Error("port busy"));
+      const { openSerialTransport } = await import("../device/open-serial-transport.js");
+      vi.mocked(openSerialTransport).mockRejectedValueOnce(new Error("port busy"));
       manager.reconnect(id, PORT, name);
       await settle();
       await manager.disconnect(id);
@@ -1277,7 +1275,7 @@ describe("DeviceManager", () => {
 
     it("schedules a reconnect attempt after 5 seconds", async () => {
       const { Types } = await import("@meshtastic/core");
-      const { TransportNodeSerial } = await import("@meshtastic/transport-node-serial");
+      const { openSerialTransport } = await import("../device/open-serial-transport.js");
 
       vi.useFakeTimers();
       try {
@@ -1285,12 +1283,12 @@ describe("DeviceManager", () => {
         getFakeEvents().onDeviceStatus.dispatch(Types.DeviceStatusEnum.DeviceDisconnected);
 
         // Before timer fires: 1 call (initial connect)
-        expect(TransportNodeSerial.create as ReturnType<typeof vi.fn>).toHaveBeenCalledTimes(1);
+        expect(openSerialTransport as ReturnType<typeof vi.fn>).toHaveBeenCalledTimes(1);
 
         await vi.advanceTimersByTimeAsync(5000);
 
         // After 5s timer: 1 more call for the reconnect
-        expect(TransportNodeSerial.create as ReturnType<typeof vi.fn>).toHaveBeenCalledTimes(2);
+        expect(openSerialTransport as ReturnType<typeof vi.fn>).toHaveBeenCalledTimes(2);
       } finally {
         vi.useRealTimers();
       }
@@ -1298,7 +1296,7 @@ describe("DeviceManager", () => {
 
     it("does not stack multiple reconnect timers on rapid disconnect events", async () => {
       const { Types } = await import("@meshtastic/core");
-      const { TransportNodeSerial } = await import("@meshtastic/transport-node-serial");
+      const { openSerialTransport } = await import("../device/open-serial-transport.js");
 
       vi.useFakeTimers();
       try {
@@ -1312,7 +1310,7 @@ describe("DeviceManager", () => {
         await vi.advanceTimersByTimeAsync(5000);
 
         // Only 1 initial + 1 reconnect (not 1 + 2)
-        expect(TransportNodeSerial.create as ReturnType<typeof vi.fn>).toHaveBeenCalledTimes(2);
+        expect(openSerialTransport as ReturnType<typeof vi.fn>).toHaveBeenCalledTimes(2);
       } finally {
         vi.useRealTimers();
       }

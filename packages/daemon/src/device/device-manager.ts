@@ -26,6 +26,7 @@ import {
 import { adaptNodeInfo, adaptPosition, adaptTelemetry } from "./meshtastic-adapter.js";
 import { handleMessage } from "./message-handler.js";
 import { handleNodeInfo, handlePosition } from "./node-update-handler.js";
+import { openSerialTransport } from "./open-serial-transport.js";
 import { radioState } from "./radio-state.js";
 import { handleRawPacket } from "./raw-packet-handler.js";
 import { RADIO_RESPONSE_WINDOW_MS, runRawProbe } from "./raw-probe.js";
@@ -343,7 +344,7 @@ export class DeviceManager extends EventEmitter {
 
     // Open serial port and create transport. A disconnect waits on `opening`, so
     // the close of a cancelled open has to happen inside that promise.
-    const opening = TransportNodeSerial.create(port, 115200).then(async (opened) => {
+    const opening = openSerialTransport(port, 115200).then(async (opened) => {
       if (!attempt.cancelled) return opened;
       await releaseTransport(opened);
       return null;
