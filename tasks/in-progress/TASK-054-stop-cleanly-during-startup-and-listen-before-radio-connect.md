@@ -1,7 +1,7 @@
 # TASK-054: Stop cleanly during startup and listen before radio connect
 
 Owner role: Implementer
-Assigned agent:
+Assigned agent: openai-coder (Codex CLI)
 Proposed by: Claude, at Patrick Moon's request
 Proposed date: 2026-11-06
 Approved by: Patrick
