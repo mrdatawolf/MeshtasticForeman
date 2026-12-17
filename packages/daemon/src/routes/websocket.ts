@@ -1,3 +1,7 @@
+// Owns /ws connections, initial snapshots and client-command dispatch.
+// DeviceManager, MqttGateway and activity/console logs feed event fan-out.
+// Raw packet events go only to subscribed sockets; other events go to all clients.
+// Device operations are delegated to DeviceManager.
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";

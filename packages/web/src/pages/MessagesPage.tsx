@@ -1,3 +1,7 @@
+// Owns conversation selection, thread rendering and message composition.
+// The messages store supplies conversation loading and optimistic messages;
+// foremanClient sends commands over the shared WebSocket connection.
+// Unfiltered nodes resolve names while pickerNodes limits conversation choices.
 import { formatNodeId as nodeHex, resolveNodeName } from "@foreman/shared";
 import { useState, useRef, useEffect, useCallback } from "react";
 

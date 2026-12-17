@@ -1,3 +1,6 @@
+// Coordinates MQTT transport, attached-device state and self announcements.
+// transport owns broker connections; inbound-handling parses received traffic;
+// publishing handles outbound packets and node-persistence owns node updates.
 /** MQTT gateway orchestrator. Protocol and persistence responsibilities live in sibling modules. */
 import { Buffer } from "node:buffer";
 import { EventEmitter } from "node:events";

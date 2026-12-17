@@ -1,3 +1,6 @@
+// Renders node details and the embedded conversation for NodesPage.
+// The messages store loads conversations and holds optimistic sends;
+// foremanClient carries commands, while mesh and MQTT records arrive as props.
 import { formatNodeId, resolveNodeName } from "@foreman/shared";
 import { useState, useEffect, useRef } from "react";
 

@@ -1,3 +1,6 @@
+// Edits display-only node aliases, coordinates and notes through node-overrides REST.
+// Validates form input locally and calls onChanged after successful mutations.
+// Override records and nodes lacking locations are supplied by the parent.
 import { formatNodeId as nodeHex, resolveNodeName } from "@foreman/shared";
 import { useState } from "react";
 

@@ -1,3 +1,6 @@
+// Renders device status, connect/disconnect actions and tab-specific filters.
+// AppShell supplies state and callbacks; device actions call the REST API.
+// useClickOutside dismisses the menu, while shellStyles supplies shared classes.
 import { useRef, useState } from "react";
 
 import { useClickOutside } from "../../hooks/useClickOutside.js";

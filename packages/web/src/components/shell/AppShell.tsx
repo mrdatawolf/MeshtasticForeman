@@ -1,3 +1,7 @@
+// Composes pages and shell menus from AppState and owns navigation/filter state.
+// lastSeenFilter and nodeOverrides derive the node views passed to pages.
+// DeviceMenu exposes device actions; foremanClient carries shell commands.
+// Incoming application state is supplied through props.
 import { useCallback, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";

@@ -1,3 +1,8 @@
+// Coordinates serial connections, reconnects, radio state and device commands.
+// Follow a packet: serial events reach message/raw-packet and node handlers,
+// which persist data and emit events consumed by the WebSocket route.
+// MqttGateway attaches separately to mesh events for MQTT publishing; packet
+// handling and configuration details live in the sibling handler modules.
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 
