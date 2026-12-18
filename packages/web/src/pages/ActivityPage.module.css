@@ -1,0 +1,160 @@
+.page {
+  padding: 1rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.body {
+  display: flex;
+  gap: 1rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.feedWrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.feedHeader {
+  font-size: 0.7rem;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid #1e293b;
+  margin-bottom: 0.4rem;
+}
+
+.feed {
+  flex: 1;
+  overflow-y: auto;
+  font-family: monospace;
+  font-size: 0.75rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.feedRow {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.15rem 0;
+  align-items: center;
+  border-bottom: 1px solid #0f172a;
+}
+
+.feedTime {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  width: 5.5rem;
+}
+
+.feedSource {
+  flex-shrink: 0;
+  width: 2.5rem;
+  font-weight: bold;
+}
+
+.feedPortnum {
+  color: #a78bfa;
+  flex-shrink: 0;
+  min-width: 10rem;
+}
+
+.feedFrom {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  width: 6rem;
+}
+
+.feedRegion {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viaMqtt {
+  color: var(--text-muted);
+  font-size: 0.65rem;
+  border: 1px solid #334155;
+  border-radius: 0.2rem;
+  padding: 0 0.25rem;
+}
+
+.statsWrap {
+  width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  overflow-y: auto;
+}
+
+.statCard {
+  background: #0f172a;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+}
+
+.statTitle {
+  font-size: 0.7rem;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+}
+
+.statRow {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.25rem;
+  position: relative;
+}
+
+.statBar {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.15rem;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.statBarFill {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.statLabel {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  flex: 1;
+  z-index: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statCount {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  z-index: 1;
+  flex-shrink: 0;
+}
+
+.pausedLabel {
+  color: #f59e0b;
+}
+
+.empty {
+  color: var(--text-muted);
+  padding: 1rem;
+  text-align: center;
+}

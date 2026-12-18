@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 
+import styles from "./LogsPage.module.css";
+
 import type { LogEntry } from "@foreman/shared";
 
 // ---------------------------------------------------------------------------
@@ -75,11 +77,11 @@ export function LogsPage({ entries, levelFilter, tagFilter, paused }: Props) {
   }, [displayEntries.length, paused]);
 
   return (
-    <div style={styles.page}>
+    <div className={styles.page}>
       {/* Feed */}
       <div
         ref={feedRef}
-        style={styles.feed}
+        className={styles.feed}
         onMouseEnter={() => {
           autoScroll.current = false;
         }}
@@ -88,57 +90,23 @@ export function LogsPage({ entries, levelFilter, tagFilter, paused }: Props) {
         }}
       >
         {displayEntries.map((e) => (
-          <div key={e.id} style={styles.row}>
-            <span style={styles.time}>{formatTime(e.ts)}</span>
-            {e.tag && <span style={{ ...styles.tag, color: tagColor(e.tag) }}>[{e.tag}]</span>}
+          <div key={e.id} className={styles.row}>
+            <span className={styles.time}>{formatTime(e.ts)}</span>
+            {e.tag && (
+              <span className={styles.tag} style={{ color: tagColor(e.tag) }}>
+                [{e.tag}]
+              </span>
+            )}
             <span
-              style={{ ...styles.text, color: LEVEL_COLORS[e.level] ?? "var(--text-secondary)" }}
+              className={styles.text}
+              style={{ color: LEVEL_COLORS[e.level] ?? "var(--text-secondary)" }}
             >
               {e.tag ? e.text.replace(`[${e.tag}]`, "").trimStart() : e.text}
             </span>
           </div>
         ))}
-        {displayEntries.length === 0 && (
-          <div style={{ color: "var(--text-muted)", padding: "1rem", textAlign: "center" }}>
-            No log lines
-          </div>
-        )}
+        {displayEntries.length === 0 && <div className={styles.empty}>No log lines</div>}
       </div>
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
-const styles: Record<string, React.CSSProperties> = {
-  page: {
-    padding: "0.75rem 1.5rem",
-    display: "flex",
-    flexDirection: "column",
-    height: "100%",
-    boxSizing: "border-box",
-  },
-  feed: {
-    flex: 1,
-    overflowY: "auto",
-    fontFamily: "monospace",
-    fontSize: "0.72rem",
-    display: "flex",
-    flexDirection: "column",
-    background: "#0a0f1a",
-    borderRadius: "0.4rem",
-    padding: "0.4rem 0.6rem",
-  },
-  row: {
-    display: "flex",
-    gap: "0.6rem",
-    padding: "0.1rem 0",
-    alignItems: "flex-start",
-    borderBottom: "1px solid #0f172a",
-  },
-  time: { color: "var(--text-muted)", flexShrink: 0, width: "5.5rem" },
-  tag: { flexShrink: 0, fontWeight: "bold", width: "5.5rem" },
-  text: { flex: 1, whiteSpace: "pre-wrap", wordBreak: "break-all" },
-};

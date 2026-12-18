@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 
+import styles from "./ActivityPage.module.css";
+
 import type { ActivityEntry } from "@foreman/shared";
 
 // ---------------------------------------------------------------------------
@@ -67,21 +69,20 @@ function StatTable({
   if (rows.length === 0) return null;
   const max = rows[0][1];
   return (
-    <div style={styles.statCard}>
-      <div style={{ ...styles.statTitle, color }}>{title}</div>
+    <div className={styles.statCard}>
+      <div className={styles.statTitle} style={{ color }}>
+        {title}
+      </div>
       {rows.slice(0, 15).map(([label, count]) => (
-        <div key={label ?? "__null__"} style={styles.statRow}>
-          <div style={styles.statBar}>
+        <div key={label ?? "__null__"} className={styles.statRow}>
+          <div className={styles.statBar}>
             <div
-              style={{
-                ...styles.statBarFill,
-                width: `${(count / max) * 100}%`,
-                background: color + "40",
-              }}
+              className={styles.statBarFill}
+              style={{ width: `${(count / max) * 100}%`, background: color + "40" }}
             />
           </div>
-          <span style={styles.statLabel}>{label ?? "—"}</span>
-          <span style={styles.statCount}>{count}</span>
+          <span className={styles.statLabel}>{label ?? "—"}</span>
+          <span className={styles.statCount}>{count}</span>
         </div>
       ))}
     </div>
@@ -142,16 +143,16 @@ export function ActivityPage({ entries, window, sourceFilter, paused }: Props) {
   );
 
   return (
-    <div style={styles.page}>
-      <div style={styles.body}>
+    <div className={styles.page}>
+      <div className={styles.body}>
         {/* Live feed */}
-        <div style={styles.feedWrap}>
-          <div style={styles.feedHeader}>
-            Live Feed {paused && <span style={{ color: "#f59e0b" }}>(paused)</span>}
+        <div className={styles.feedWrap}>
+          <div className={styles.feedHeader}>
+            Live Feed {paused && <span className={styles.pausedLabel}>(paused)</span>}
           </div>
           <div
             ref={feedRef}
-            style={styles.feed}
+            className={styles.feed}
             onMouseEnter={() => {
               autoScroll.current = false;
             }}
@@ -160,27 +161,25 @@ export function ActivityPage({ entries, window, sourceFilter, paused }: Props) {
             }}
           >
             {displayEntries.map((e) => (
-              <div key={e.id} style={styles.feedRow}>
-                <span style={styles.feedTime}>{formatTime(e.ts)}</span>
-                <span style={{ ...styles.feedSource, color: sourceColor(e.source) }}>
+              <div key={e.id} className={styles.feedRow}>
+                <span className={styles.feedTime}>{formatTime(e.ts)}</span>
+                <span className={styles.feedSource} style={{ color: sourceColor(e.source) }}>
                   {e.source}
                 </span>
-                <span style={styles.feedPortnum}>{e.portnum}</span>
-                <span style={styles.feedFrom}>{e.fromHex}</span>
-                {e.region && <span style={styles.feedRegion}>{e.region}</span>}
-                {e.viaMqtt && <span style={styles.viaMqtt}>via-mqtt</span>}
+                <span className={styles.feedPortnum}>{e.portnum}</span>
+                <span className={styles.feedFrom}>{e.fromHex}</span>
+                {e.region && <span className={styles.feedRegion}>{e.region}</span>}
+                {e.viaMqtt && <span className={styles.viaMqtt}>via-mqtt</span>}
               </div>
             ))}
             {displayEntries.length === 0 && (
-              <div style={{ color: "var(--text-muted)", padding: "1rem", textAlign: "center" }}>
-                No activity in this window
-              </div>
+              <div className={styles.empty}>No activity in this window</div>
             )}
           </div>
         </div>
 
         {/* Stats */}
-        <div style={styles.statsWrap}>
+        <div className={styles.statsWrap}>
           <StatTable title="By Packet Type" rows={byPortnum} color="#a78bfa" />
           <StatTable
             title="By MQTT Region"
@@ -192,103 +191,3 @@ export function ActivityPage({ entries, window, sourceFilter, paused }: Props) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
-const styles: Record<string, React.CSSProperties> = {
-  page: {
-    padding: "1rem 1.5rem",
-    display: "flex",
-    flexDirection: "column",
-    height: "100%",
-    boxSizing: "border-box",
-  },
-  body: { display: "flex", gap: "1rem", flex: 1, minHeight: 0 },
-  feedWrap: { flex: 1, display: "flex", flexDirection: "column", minHeight: 0 },
-  feedHeader: {
-    fontSize: "0.7rem",
-    fontWeight: "bold",
-    letterSpacing: "0.08em",
-    textTransform: "uppercase",
-    color: "var(--text-muted)",
-    paddingBottom: "0.4rem",
-    borderBottom: "1px solid #1e293b",
-    marginBottom: "0.4rem",
-  },
-  feed: {
-    flex: 1,
-    overflowY: "auto",
-    fontFamily: "monospace",
-    fontSize: "0.75rem",
-    display: "flex",
-    flexDirection: "column",
-  },
-  feedRow: {
-    display: "flex",
-    gap: "0.6rem",
-    padding: "0.15rem 0",
-    alignItems: "center",
-    borderBottom: "1px solid #0f172a",
-  },
-  feedTime: { color: "var(--text-muted)", flexShrink: 0, width: "5.5rem" },
-  feedSource: { flexShrink: 0, width: "2.5rem", fontWeight: "bold" },
-  feedPortnum: { color: "#a78bfa", flexShrink: 0, minWidth: "10rem" },
-  feedFrom: { color: "var(--text-secondary)", flexShrink: 0, width: "6rem" },
-  feedRegion: {
-    color: "var(--text-muted)",
-    fontSize: "0.7rem",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  viaMqtt: {
-    color: "var(--text-muted)",
-    fontSize: "0.65rem",
-    border: "1px solid #334155",
-    borderRadius: "0.2rem",
-    padding: "0 0.25rem",
-  },
-  statsWrap: {
-    width: "280px",
-    flexShrink: 0,
-    display: "flex",
-    flexDirection: "column",
-    gap: "1rem",
-    overflowY: "auto",
-  },
-  statCard: { background: "#0f172a", borderRadius: "0.5rem", padding: "0.75rem" },
-  statTitle: {
-    fontSize: "0.7rem",
-    fontWeight: "bold",
-    letterSpacing: "0.08em",
-    textTransform: "uppercase",
-    marginBottom: "0.5rem",
-  },
-  statRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.4rem",
-    marginBottom: "0.25rem",
-    position: "relative",
-  },
-  statBar: {
-    position: "absolute",
-    inset: 0,
-    borderRadius: "0.15rem",
-    overflow: "hidden",
-    zIndex: 0,
-  },
-  statBarFill: { height: "100%", transition: "width 0.3s ease" },
-  statLabel: {
-    fontSize: "0.7rem",
-    color: "var(--text-secondary)",
-    flex: 1,
-    zIndex: 1,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  statCount: { fontSize: "0.7rem", color: "var(--text-muted)", zIndex: 1, flexShrink: 0 },
-};
