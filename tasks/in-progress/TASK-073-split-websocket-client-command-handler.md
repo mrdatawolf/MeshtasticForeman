@@ -1,7 +1,7 @@
 # TASK-073: Split the WebSocket client-command handler into one function per command
 
 Owner role: Implementer
-Assigned agent:
+Assigned agent: Claude (main session)
 Proposed by: Claude (large-file review)
 Proposed date: 2026-12-17
 Approved by: Patrick
