@@ -1,7 +1,7 @@
 # TASK-071: Move inline page styles into CSS modules
 
 Owner role: Implementer
-Assigned agent:
+Assigned agent: Claude (main session)
 Proposed by: Claude (large-file review)
 Proposed date: 2026-12-17
 Approved by: Patrick
