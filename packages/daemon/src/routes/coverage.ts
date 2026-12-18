@@ -2,8 +2,10 @@
 // Zod schemas and sendValidationError validate requests before terrain work.
 // Elevation lookups are batched and retried; propagation uses an effective
 // Earth radius to account for curvature in line-of-sight calculations.
+// The viewshed geometry itself lives in coverage/viewshed.ts.
 import { z } from "zod";
 
+import { computeViewshed, type ViewshedFeature } from "../coverage/viewshed.js";
 import { createLogger } from "../logger.js";
 
 import { sendValidationError } from "./schemas.js";
@@ -17,9 +19,6 @@ const log = createLogger("coverage");
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-/** Effective Earth radius (m) for radio propagation — 4/3 × 6371 km */
-const EARTH_RADIUS_EFF_M = 8_500_000;
 
 /** Persist elevation lookups for 6 months.  Terrain changes negligibly over
  *  that window and we want to be a good citizen to public elevation APIs. */
@@ -198,34 +197,50 @@ async function fetchElevations(
 }
 
 // ---------------------------------------------------------------------------
-// Geodesy helpers
+// Viewshed cache
 // ---------------------------------------------------------------------------
 
 /**
- * Compute destination lat/lon given an origin, bearing (degrees clockwise from
- * north), and distance (km).  Uses the spherical-Earth formula.
+ * Viewshed polygons are keyed at ~1 km precision (2 decimal places). A node
+ * that hasn't moved more than ~1 km reuses the stored polygon — no elevation
+ * API calls, no LOS computation needed.
  */
-function destinationPoint(
+function viewshedKey(lat: number, lon: number): [string, string] {
+  return [lat.toFixed(2), lon.toFixed(2)];
+}
+
+async function readCachedViewshed(
+  db: PGlite,
   lat: number,
   lon: number,
-  bearingDeg: number,
-  distKm: number,
-): { lat: number; lon: number } {
-  const R = 6371;
-  const δ = distKm / R;
-  const φ1 = (lat * Math.PI) / 180;
-  const λ1 = (lon * Math.PI) / 180;
-  const θ = (bearingDeg * Math.PI) / 180;
+  radiusKm: number,
+): Promise<ViewshedFeature | null> {
+  const [latKey, lonKey] = viewshedKey(lat, lon);
+  const cutoff = new Date(Date.now() - CACHE_TTL_MS).toISOString();
+  const { rows } = await db.query<{ geojson: string }>(
+    `SELECT geojson FROM viewshed_cache
+     WHERE lat_key = $1 AND lon_key = $2 AND radius_km = $3 AND cached_at >= $4
+     LIMIT 1`,
+    [latKey, lonKey, radiusKm, cutoff],
+  );
+  return rows.length > 0 ? (JSON.parse(rows[0].geojson) as ViewshedFeature) : null;
+}
 
-  const φ2 = Math.asin(Math.sin(φ1) * Math.cos(δ) + Math.cos(φ1) * Math.sin(δ) * Math.cos(θ));
-  const λ2 =
-    λ1 +
-    Math.atan2(Math.sin(θ) * Math.sin(δ) * Math.cos(φ1), Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2));
-
-  return {
-    lat: (φ2 * 180) / Math.PI,
-    lon: (((λ2 * 180) / Math.PI + 540) % 360) - 180,
-  };
+async function saveViewshed(
+  db: PGlite,
+  lat: number,
+  lon: number,
+  radiusKm: number,
+  feature: ViewshedFeature,
+): Promise<void> {
+  const [latKey, lonKey] = viewshedKey(lat, lon);
+  await db.query(
+    `INSERT INTO viewshed_cache (lat_key, lon_key, radius_km, geojson, cached_at)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (lat_key, lon_key, radius_km) DO UPDATE
+       SET geojson = EXCLUDED.geojson, cached_at = EXCLUDED.cached_at`,
+    [latKey, lonKey, radiusKm, JSON.stringify(feature), new Date().toISOString()],
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -254,48 +269,17 @@ export async function registerCoverageRoutes(
   app.get("/api/coverage/viewshed", async (req, reply) => {
     const result = viewshedQuerySchema.safeParse(req.query);
     if (!result.success) return sendValidationError(reply, result.error);
-    const { lat, lon, altitudeM: antennaM, radiusKm, radials: numRadials } = result.data;
-    const numSteps = 15; // fixed: balances API call volume vs. resolution
+    const { lat, lon, altitudeM, radiusKm, radials } = result.data;
 
-    // ── Viewshed cache lookup ──────────────────────────────────────────────
-    // Key at ~1 km precision (2 decimal places).  A node that hasn't moved
-    // more than ~1 km reuses the stored polygon — no elevation API calls, no
-    // LOS computation needed.
-    const vsLatKey = lat.toFixed(2);
-    const vsLonKey = lon.toFixed(2);
-    const vsCutoff = new Date(Date.now() - CACHE_TTL_MS).toISOString();
-    const { rows: vsRows } = await db.query<{ geojson: string }>(
-      `SELECT geojson FROM viewshed_cache
-       WHERE lat_key = $1 AND lon_key = $2 AND radius_km = $3 AND cached_at >= $4
-       LIMIT 1`,
-      [vsLatKey, vsLonKey, radiusKm, vsCutoff],
-    );
-    if (vsRows.length > 0) {
-      return JSON.parse(vsRows[0].geojson);
-    }
+    const cached = await readCachedViewshed(db, lat, lon, radiusKm);
+    if (cached) return cached;
 
-    // ── Build sample points ────────────────────────────────────────────────
-    // Layout: allPoints[0] = source, then rows of numSteps per radial.
-    // radialPts[r][s] = point at radial r, step s (0-based).
-    const stepKm = radiusKm / numSteps;
-    const allPoints: Array<{ lat: number; lon: number }> = [{ lat, lon }];
-    const radialPts: Array<Array<{ lat: number; lon: number }>> = [];
-
-    for (let r = 0; r < numRadials; r++) {
-      const bearing = (360 / numRadials) * r;
-      const row: Array<{ lat: number; lon: number }> = [];
-      for (let s = 0; s < numSteps; s++) {
-        const pt = destinationPoint(lat, lon, bearing, stepKm * (s + 1));
-        row.push(pt);
-        allPoints.push(pt);
-      }
-      radialPts.push(row);
-    }
-
-    // ── Fetch all elevations in one batched call ───────────────────────────
-    let elevations: number[];
+    let feature: ViewshedFeature;
     try {
-      elevations = await fetchElevations(db, allPoints, config.coverage.elevationApiUrl);
+      feature = await computeViewshed(
+        { lat, lon, antennaM: altitudeM, radiusKm, radials },
+        (points) => fetchElevations(db, points, config.coverage.elevationApiUrl),
+      );
     } catch (err) {
       log.error({ operation: "fetch-elevation", err }, "elevation fetch failed");
       return reply.status(502).send({
@@ -304,70 +288,7 @@ export async function registerCoverageRoutes(
       });
     }
 
-    const sourceHeightM = elevations[0] + antennaM;
-
-    // ── LOS per radial — max-slope algorithm with Earth curvature ─────────
-    //
-    // A point P at distance d is visible from source S if its slope from S
-    // exceeds the maximum slope of all points between S and P.
-    //
-    // Slope: (terrain_elev - earth_curvature_drop - source_height) / distance
-    //
-    // The Earth curvature correction makes distant terrain appear lower,
-    // increasing effective range (using 4/3 effective Earth radius).
-    //
-    // We record the furthest visible step per radial as the coverage boundary.
-
-    const boundary: Array<[number, number]> = [];
-
-    for (let r = 0; r < numRadials; r++) {
-      let maxSlope = -Infinity;
-      let furthestStep = -1;
-
-      for (let s = 0; s < numSteps; s++) {
-        const elevIdx = 1 + r * numSteps + s;
-        const distM = stepKm * (s + 1) * 1000;
-        const terrain = elevations[elevIdx];
-
-        // Earth curvature correction (terrain appears lower at distance)
-        const curvDrop = (distM * distM) / (2 * EARTH_RADIUS_EFF_M);
-        const slope = (terrain - curvDrop - sourceHeightM) / distM;
-
-        // Point is visible if it's on or above the running angular horizon
-        if (slope >= maxSlope) {
-          furthestStep = s;
-          maxSlope = slope;
-        }
-      }
-
-      if (furthestStep >= 0) {
-        const pt = radialPts[r][furthestStep];
-        boundary.push([pt.lon, pt.lat]);
-      } else {
-        // Extremely rare: nothing visible at all — use a minimal stub point
-        const fallback = destinationPoint(lat, lon, (360 / numRadials) * r, stepKm * 0.5);
-        boundary.push([fallback.lon, fallback.lat]);
-      }
-    }
-
-    // Close the GeoJSON polygon ring
-    boundary.push(boundary[0]);
-
-    const feature = {
-      type: "Feature",
-      properties: { lat, lon, radiusKm, antennaHeightM: antennaM },
-      geometry: { type: "Polygon", coordinates: [boundary] },
-    };
-
-    // ── Persist computed viewshed polygon ─────────────────────────────────
-    await db.query(
-      `INSERT INTO viewshed_cache (lat_key, lon_key, radius_km, geojson, cached_at)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (lat_key, lon_key, radius_km) DO UPDATE
-         SET geojson = EXCLUDED.geojson, cached_at = EXCLUDED.cached_at`,
-      [vsLatKey, vsLonKey, radiusKm, JSON.stringify(feature), new Date().toISOString()],
-    );
-
+    await saveViewshed(db, lat, lon, radiusKm, feature);
     return feature;
   });
 
@@ -408,9 +329,7 @@ export async function registerCoverageRoutes(
     if (!result.success) return sendValidationError(reply, result.error);
     const { lat, lon, radiusKm } = result.data;
 
-    const latKey = lat.toFixed(2);
-    const lonKey = lon.toFixed(2);
-
+    const [latKey, lonKey] = viewshedKey(lat, lon);
     await db.query(
       `DELETE FROM viewshed_cache WHERE lat_key = $1 AND lon_key = $2 AND radius_km = $3`,
       [latKey, lonKey, radiusKm],

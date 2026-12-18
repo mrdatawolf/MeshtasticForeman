@@ -64,8 +64,8 @@ const REVIEWED_OPACITY = new Set([
   "components/config/configStyles.module.css 0.75", // inactive config card
   "components/shell/GpsMenu.module.css 0.7", // disabled refresh button
   "pages/MapPage.module.css 0.6", // dashed legend line, no text
-  "pages/MessagesPage.module.css 0.75", // relayed bubble
-  "pages/MessagesPage.module.css 0.4", // reply connector line, no text
+  "pages/messages/ThreadView.module.css 0.75", // relayed bubble
+  "pages/messages/ThreadView.module.css 0.4", // reply connector line, no text
   "pages/NodeOverridesPage.tsx 0.5", // disabled input
   "pages/NodesPage.module.css 0.7", // inactive sort arrows and section caret glyphs
   "pages/NodesPage.module.css 0.15", // empty-state logo image, no text
@@ -125,7 +125,7 @@ interface Finding {
 
 /** Declarations that sit on a known surface other than the default for their file. */
 const KNOWN_SURFACES: Record<string, string> = {
-  "components/shell/AppShell.module.css .mdA": PAGE,
+  "components/shell/ApiDocsModal.module.css .mdA": PAGE,
   "pages/NodeDetailPanel.module.css .ackErr": "#1e3a5f",
 };
 

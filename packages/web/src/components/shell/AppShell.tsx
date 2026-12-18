@@ -3,10 +3,7 @@
 // DeviceMenu exposes device actions; foremanClient carries shell commands.
 // Incoming application state is supplied through props.
 import { useCallback, useMemo, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 
-import apiPromisesRaw from "../../../../../API_PROMISES.md?raw";
 import logo from "../../assets/logo.png";
 import { useNow } from "../../hooks/useNow.js";
 import {
@@ -29,6 +26,7 @@ import { NodeOverridesPage } from "../../pages/NodeOverridesPage.js";
 import { NodesPage } from "../../pages/NodesPage.js";
 import { foremanClient } from "../../ws/client.js";
 
+import { ApiDocsModal } from "./ApiDocsModal.js";
 import appShellStyles from "./AppShell.module.css";
 import { DeviceMenu } from "./DeviceMenu.js";
 import { GpsFailedIndicator } from "./GpsFailedIndicator.js";
@@ -381,60 +379,3 @@ export function AppShell({
     </div>
   );
 }
-
-function ApiDocsModal({ onClose }: { onClose: () => void }) {
-  return (
-    <div className={appShellStyles.modalOverlay} onClick={onClose}>
-      <div className={appShellStyles.modalPanel} onClick={(event) => event.stopPropagation()}>
-        <div className={appShellStyles.modalHeader}>
-          <span className={appShellStyles.modalTitle}>API Reference</span>
-          <button onClick={onClose} className={appShellStyles.modalClose}>
-            ✕ close
-          </button>
-        </div>
-        <div className={appShellStyles.modalBody}>
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>
-            {apiPromisesRaw}
-          </ReactMarkdown>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const mdComponents: React.ComponentProps<typeof ReactMarkdown>["components"] = {
-  h1: ({ children }) => <h1 className={appShellStyles.mdH1}>{children}</h1>,
-  h2: ({ children }) => <h2 className={appShellStyles.mdH2}>{children}</h2>,
-  h3: ({ children }) => <h3 className={appShellStyles.mdH3}>{children}</h3>,
-  h4: ({ children }) => <h4 className={appShellStyles.mdH4}>{children}</h4>,
-  p: ({ children }) => <p className={appShellStyles.mdP}>{children}</p>,
-  a: ({ href, children }) => (
-    <a href={href} className={appShellStyles.mdA} target="_blank" rel="noreferrer">
-      {children}
-    </a>
-  ),
-  strong: ({ children }) => <strong className={appShellStyles.mdStrong}>{children}</strong>,
-  code: ({ children, className }) =>
-    className?.startsWith("language-") ? (
-      <code className={appShellStyles.mdCodeBlock}>{children}</code>
-    ) : (
-      <code className={appShellStyles.mdCodeInline}>{children}</code>
-    ),
-  pre: ({ children }) => <pre className={appShellStyles.mdPre}>{children}</pre>,
-  blockquote: ({ children }) => (
-    <blockquote className={appShellStyles.mdBlockquote}>{children}</blockquote>
-  ),
-  hr: () => <hr className={appShellStyles.mdHr} />,
-  ul: ({ children }) => <ul className={appShellStyles.mdUl}>{children}</ul>,
-  ol: ({ children }) => <ol className={appShellStyles.mdOl}>{children}</ol>,
-  li: ({ children }) => <li className={appShellStyles.mdLi}>{children}</li>,
-  table: ({ children }) => (
-    <div className={appShellStyles.mdTableWrap}>
-      <table className={appShellStyles.mdTable}>{children}</table>
-    </div>
-  ),
-  thead: ({ children }) => <thead className={appShellStyles.mdThead}>{children}</thead>,
-  th: ({ children }) => <th className={appShellStyles.mdTh}>{children}</th>,
-  td: ({ children }) => <td className={appShellStyles.mdTd}>{children}</td>,
-  tr: ({ children }) => <tr className={appShellStyles.mdTr}>{children}</tr>,
-};
