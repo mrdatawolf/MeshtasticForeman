@@ -152,16 +152,18 @@ describe("DeviceManager debug behavior", () => {
 
   const statuses = () =>
     events.flatMap((event) => (event.type === "device:status" ? [event.payload.status] : []));
-  const internals = () =>
-    manager as unknown as {
+  const internals = () => {
+    const state = manager as unknown as {
       watchdogTimers: Map<string, NodeJS.Timeout>;
       reconnectTimers: Map<string, NodeJS.Timeout>;
       reconnectTargets: Map<string, unknown>;
       connectAttempts: Set<unknown>;
       lastPacketMs: Map<string, number>;
-      respondingTimers: Map<string, NodeJS.Timeout>;
+      responding: { timers: Map<string, NodeJS.Timeout> };
       _scheduleReconnect(deviceId: string, port: string, name: string): void;
     };
+    return Object.assign(state, { respondingTimers: state.responding.timers });
+  };
   const connect = () => manager.connect(PORT, NAME, DEVICE_ID);
   const cancellableConnect = () => settled(connect());
   const lastDevice = () => meshDevices[meshDevices.length - 1];
