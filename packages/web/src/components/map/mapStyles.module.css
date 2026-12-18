@@ -190,3 +190,9 @@
   text-align: center;
   width: 100%;
 }
+
+/* Route count beside the traceroute controls. */
+.routeCountText {
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+}
