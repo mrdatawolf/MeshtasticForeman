@@ -1,0 +1,51 @@
+.page {
+  padding: 0.75rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.feed {
+  flex: 1;
+  overflow-y: auto;
+  font-family: monospace;
+  font-size: 0.72rem;
+  display: flex;
+  flex-direction: column;
+  background: #0a0f1a;
+  border-radius: 0.4rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.row {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.1rem 0;
+  align-items: flex-start;
+  border-bottom: 1px solid #0f172a;
+}
+
+.time {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  width: 5.5rem;
+}
+
+.tag {
+  flex-shrink: 0;
+  font-weight: bold;
+  width: 5.5rem;
+}
+
+.text {
+  flex: 1;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.empty {
+  color: var(--text-muted);
+  padding: 1rem;
+  text-align: center;
+}

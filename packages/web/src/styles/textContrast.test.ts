@@ -64,11 +64,11 @@ const REVIEWED_OPACITY = new Set([
   "components/config/configStyles.module.css 0.75", // inactive config card
   "components/shell/GpsMenu.module.css 0.7", // disabled refresh button
   "pages/MapPage.module.css 0.6", // dashed legend line, no text
-  "pages/MessagesPage.tsx 0.75", // relayed bubble
-  "pages/MessagesPage.tsx 0.4", // reply connector line, no text
+  "pages/MessagesPage.module.css 0.75", // relayed bubble
+  "pages/MessagesPage.module.css 0.4", // reply connector line, no text
   "pages/NodeOverridesPage.tsx 0.5", // disabled input
-  "pages/NodesPage.tsx 0.7", // inactive sort arrows and section caret glyphs
-  "pages/NodesPage.tsx 0.15", // empty-state logo image, no text
+  "pages/NodesPage.module.css 0.7", // inactive sort arrows and section caret glyphs
+  "pages/NodesPage.module.css 0.15", // empty-state logo image, no text
 ]);
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -258,7 +258,9 @@ describe("text colours in packages/web/src", () => {
 
   it("TS and TSX have no failing text colour outside the recorded status pairs", () => {
     const { findings, checked } = auditSources();
-    expect(checked).toBeGreaterThan(80);
+    // A floor that proves the audit still finds colours. Most page colours live in
+    // CSS modules since TASK-071, so far fewer remain in TS and TSX.
+    expect(checked).toBeGreaterThan(15);
     expect(failures(findings)).toEqual([]);
   });
 

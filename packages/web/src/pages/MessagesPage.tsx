@@ -15,6 +15,8 @@ import {
 } from "../store/messages.js";
 import { foremanClient } from "../ws/client.js";
 
+import styles from "./MessagesPage.module.css";
+
 import type { DeviceInfo, NodeInfo, MqttNode, Message } from "@foreman/shared";
 
 interface Props {
@@ -153,15 +155,15 @@ function ThreadView({ nodeId, nodes, mqttNodes, deviceId, onDeleteConversation }
   function renderBubble(m: Message, indent = false) {
     const outgoing = m.role === "sent";
     return (
-      <div key={m.id} style={{ ...bubbleWrapStyle(outgoing), paddingLeft: indent ? "2rem" : 0 }}>
-        {indent && <div style={styles.replyConnector} />}
-        <div style={bubbleStyle(outgoing, m.role === "relayed", indent)}>
-          {m.role === "relayed" && <div style={styles.relayedLabel}>relayed</div>}
+      <div key={m.id} className={bubbleWrapClass(outgoing, indent)}>
+        {indent && <div className={styles.replyConnector} />}
+        <div className={bubbleClass(outgoing, m.role === "relayed", indent)}>
+          {m.role === "relayed" && <div className={styles.relayedLabel}>relayed</div>}
           {isBroadcast && !outgoing && (
-            <div style={styles.senderLabel}>{nodeName(m.fromNodeId, nodes, mqttNodes)}</div>
+            <div className={styles.senderLabel}>{nodeName(m.fromNodeId, nodes, mqttNodes)}</div>
           )}
           {indent && (
-            <div style={styles.replyingToLabel}>
+            <div className={styles.replyingToLabel}>
               ↩ replying to{" "}
               {nodeName(
                 byPacketId?.get(m.replyToPacketId)?.fromNodeId ?? m.replyToPacketId,
@@ -170,30 +172,25 @@ function ThreadView({ nodeId, nodes, mqttNodes, deviceId, onDeleteConversation }
               )}
             </div>
           )}
-          <div
-            style={{
-              ...styles.msgText,
-              ...(m.role === "relayed" && { color: "var(--text-secondary)" }),
-            }}
-          >
-            {m.text ?? <em style={{ color: "var(--text-muted)" }}>encrypted</em>}
+          <div className={cx(styles.msgText, m.role === "relayed" && styles.msgTextRelayed)}>
+            {m.text ?? <em className={styles.encrypted}>encrypted</em>}
           </div>
-          <div style={styles.msgMeta}>
+          <div className={styles.msgMeta}>
             {formatTime(m.rxTime)}
             {m.rxSnr != null && ` · SNR ${m.rxSnr.toFixed(1)}`}
             {m.viaMqtt && " · MQTT"}
             {outgoing && m.ackStatus === "pending" && (
-              <span style={styles.ackPending} title="Waiting for ACK">
+              <span className={styles.ackPending} title="Waiting for ACK">
                 ⏳
               </span>
             )}
             {outgoing && m.ackStatus === "acked" && (
-              <span style={styles.ackOk} title="Delivered">
+              <span className={styles.ackOk} title="Delivered">
                 ✓
               </span>
             )}
             {outgoing && m.ackStatus === "error" && (
-              <span style={styles.ackErr} title={m.ackError ?? "Delivery failed"}>
+              <span className={styles.ackErr} title={m.ackError ?? "Delivery failed"}>
                 ✗
               </span>
             )}
@@ -204,14 +201,14 @@ function ThreadView({ nodeId, nodes, mqttNodes, deviceId, onDeleteConversation }
   }
 
   return (
-    <div style={styles.thread}>
-      <div style={styles.threadHeader}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: "0.75rem" }}>
-          <span style={styles.threadName}>{name}</span>
-          {nodeId !== BROADCAST && <span style={styles.threadHex}>{nodeHex(nodeId)}</span>}
+    <div className={styles.thread}>
+      <div className={styles.threadHeader}>
+        <div className={styles.threadTitle}>
+          <span className={styles.threadName}>{name}</span>
+          {nodeId !== BROADCAST && <span className={styles.threadHex}>{nodeHex(nodeId)}</span>}
         </div>
         <button
-          style={styles.deleteBtn}
+          className={styles.deleteBtn}
           onClick={() => onDeleteConversation(nodeId)}
           title="Delete this conversation"
         >
@@ -219,9 +216,9 @@ function ThreadView({ nodeId, nodes, mqttNodes, deviceId, onDeleteConversation }
         </button>
       </div>
 
-      <div style={styles.messageList}>
+      <div className={styles.messageList}>
         {messages.length === 0 ? (
-          <div style={styles.empty}>No messages yet.</div>
+          <div className={styles.empty}>No messages yet.</div>
         ) : (
           messages
             .filter((m) => !isInlineReply(m))
@@ -235,9 +232,9 @@ function ThreadView({ nodeId, nodes, mqttNodes, deviceId, onDeleteConversation }
         <div ref={msgEndRef} />
       </div>
 
-      <div style={styles.compose}>
+      <div className={styles.compose}>
         <select
-          style={styles.channelSelect}
+          className={styles.channelSelect}
           value={channel}
           onChange={(e) => setChannel(Number(e.target.value))}
           title="Channel"
@@ -249,7 +246,7 @@ function ThreadView({ nodeId, nodes, mqttNodes, deviceId, onDeleteConversation }
           ))}
         </select>
         <input
-          style={styles.msgInput}
+          className={styles.msgInput}
           placeholder="Send a message…"
           value={msgText}
           onChange={(e) => setMsgText(e.target.value)}
@@ -262,7 +259,7 @@ function ThreadView({ nodeId, nodes, mqttNodes, deviceId, onDeleteConversation }
           maxLength={228}
         />
         <button
-          style={sendBtnStyle(sending || !msgText.trim())}
+          className={sendBtnClass(sending || !msgText.trim())}
           disabled={sending || !msgText.trim()}
           onClick={sendMessage}
         >
@@ -350,26 +347,26 @@ export function MessagesPage({
   });
 
   return (
-    <div style={styles.page}>
+    <div className={styles.page}>
       {/* Left: conversation list */}
-      <div style={styles.sidebar}>
+      <div className={styles.sidebar}>
         {/* Header row is outside the scrollable area so the picker dropdown can overflow freely */}
-        <div style={styles.sidebarHeaderRow}>
-          <span style={styles.sidebarHeader}>Conversations</span>
+        <div className={styles.sidebarHeaderRow}>
+          <span className={styles.sidebarHeader}>Conversations</span>
           {deviceId && (
-            <div ref={pickerRef} style={{ position: "relative" }}>
+            <div ref={pickerRef} className={styles.pickerAnchor}>
               <button
-                style={newBtnStyle(pickerOpen)}
+                className={newBtnClass(pickerOpen)}
                 onClick={() => setPickerOpen((v) => !v)}
                 title="Start a new conversation"
               >
                 + New
               </button>
               {pickerOpen && (
-                <div style={styles.picker}>
-                  <div style={styles.pickerLabel}>Local mesh nodes</div>
+                <div className={styles.picker}>
+                  <div className={styles.pickerLabel}>Local mesh nodes</div>
                   {meshNodesSorted.length === 0 ? (
-                    <div style={styles.pickerEmpty}>
+                    <div className={styles.pickerEmpty}>
                       {nodes.length > 0
                         ? "No mesh nodes in this time range."
                         : "No mesh nodes seen yet."}
@@ -378,18 +375,18 @@ export function MessagesPage({
                     meshNodesSorted.map((n) => (
                       <button
                         key={n.nodeId}
-                        style={pickerRowStyle(n.nodeId === selectedNodeId)}
+                        className={pickerRowClass(n.nodeId === selectedNodeId)}
                         onClick={() => openConversation(n.nodeId)}
                       >
-                        <span style={styles.pickerName}>
+                        <span className={styles.pickerName}>
                           {resolveNodeName(n.nodeId, n, {
                             preference: ["shortName", "longName"],
                           })}
                         </span>
                         {n.longName && n.shortName && (
-                          <span style={styles.pickerSub}>{n.longName}</span>
+                          <span className={styles.pickerSub}>{n.longName}</span>
                         )}
-                        <span style={styles.pickerHex}>{nodeHex(n.nodeId)}</span>
+                        <span className={styles.pickerHex}>{nodeHex(n.nodeId)}</span>
                       </button>
                     ))
                   )}
@@ -398,9 +395,9 @@ export function MessagesPage({
             </div>
           )}
         </div>
-        <div style={styles.sidebarList}>
+        <div className={styles.sidebarList}>
           {conversations.length === 0 ? (
-            <div style={styles.empty}>No conversations yet.</div>
+            <div className={styles.empty}>No conversations yet.</div>
           ) : (
             conversations.map(({ nodeId, lastMessage }) => {
               const name = nodeName(nodeId, nodes, mqttNodes);
@@ -408,12 +405,12 @@ export function MessagesPage({
               return (
                 <button
                   key={nodeId}
-                  style={convoRowStyle(active)}
+                  className={convoRowClass(active)}
                   onClick={() => setSelectedNodeId(nodeId)}
                 >
-                  <div style={styles.convoName}>{name}</div>
-                  <div style={styles.convoPreview}>{truncate(lastMessage.text, 40)}</div>
-                  <div style={styles.convoTime}>{formatTime(lastMessage.rxTime)}</div>
+                  <div className={styles.convoName}>{name}</div>
+                  <div className={styles.convoPreview}>{truncate(lastMessage.text, 40)}</div>
+                  <div className={styles.convoTime}>{formatTime(lastMessage.rxTime)}</div>
                 </button>
               );
             })
@@ -422,7 +419,7 @@ export function MessagesPage({
       </div>
 
       {/* Right: thread */}
-      <div style={styles.threadPane}>
+      <div className={styles.threadPane}>
         {selectedNodeId != null && deviceId != null ? (
           <ThreadView
             key={selectedNodeId}
@@ -433,7 +430,7 @@ export function MessagesPage({
             onDeleteConversation={deleteConversation}
           />
         ) : (
-          <div style={styles.placeholder}>
+          <div className={styles.placeholder}>
             {deviceId == null ? "No device connected." : "Select a conversation."}
           </div>
         )}
@@ -442,316 +439,42 @@ export function MessagesPage({
   );
 }
 
-// ─── Styles ──────────────────────────────────────────────────────────────────
+// ─── Class names ─────────────────────────────────────────────────────────────
 
-function bubbleWrapStyle(outgoing: boolean): React.CSSProperties {
-  return {
-    display: "flex",
-    alignItems: "flex-start",
-    justifyContent: outgoing ? "flex-end" : "flex-start",
-  };
+function cx(...classes: Array<string | false | null | undefined>): string {
+  return classes.filter(Boolean).join(" ");
 }
 
-function bubbleStyle(outgoing: boolean, relayed: boolean, reply = false): React.CSSProperties {
-  return {
-    maxWidth: "72%",
-    background: relayed ? "#0f172a" : outgoing ? "#1e3a5f" : "#1e293b",
-    border: `1px solid ${relayed ? "#1e293b" : reply ? "#7c3aed" : outgoing ? "#2563eb" : "#334155"}`,
-    borderRadius: "0.5rem",
-    padding: "0.45rem 0.7rem",
-    opacity: relayed ? 0.75 : 1,
-  };
+function bubbleWrapClass(outgoing: boolean, indent: boolean): string {
+  return cx(
+    styles.bubbleWrap,
+    outgoing && styles.bubbleWrapOutgoing,
+    indent && styles.bubbleWrapIndent,
+  );
 }
 
-function newBtnStyle(open: boolean): React.CSSProperties {
-  return {
-    background: open ? "#1e3a5f" : "#1e293b",
-    border: `1px solid ${open ? "#3b82f6" : "#334155"}`,
-    color: open ? "#60a5fa" : "var(--text-secondary)",
-    padding: "0.15rem 0.5rem",
-    borderRadius: "0.3rem",
-    cursor: "pointer",
-    fontFamily: "monospace",
-    fontSize: "0.72rem",
-  };
+/** Relayed wins over reply, which wins over outgoing (see the CSS rule order). */
+function bubbleClass(outgoing: boolean, relayed: boolean, reply = false): string {
+  return cx(
+    styles.bubble,
+    outgoing && styles.bubbleOutgoing,
+    reply && styles.bubbleReply,
+    relayed && styles.bubbleRelayed,
+  );
 }
 
-function pickerRowStyle(active: boolean): React.CSSProperties {
-  return {
-    display: "flex",
-    alignItems: "baseline",
-    gap: "0.3rem",
-    width: "100%",
-    background: active ? "#1e3a5f" : "transparent",
-    border: "none",
-    color: "inherit",
-    cursor: "pointer",
-    textAlign: "left",
-    padding: "0.45rem 0.75rem",
-    borderBottom: "1px solid #0f172a",
-  };
+function newBtnClass(open: boolean): string {
+  return cx(styles.newBtn, open && styles.newBtnOpen);
 }
 
-function convoRowStyle(active: boolean): React.CSSProperties {
-  return {
-    display: "block",
-    width: "100%",
-    background: active ? "#1e3a5f" : "transparent",
-    border: `1px solid ${active ? "#3b82f6" : "transparent"}`,
-    borderRadius: "0.375rem",
-    color: "inherit",
-    cursor: "pointer",
-    textAlign: "left",
-    padding: "0.55rem 0.75rem",
-    marginBottom: "0.2rem",
-  };
+function pickerRowClass(active: boolean): string {
+  return cx(styles.pickerRow, active && styles.pickerRowActive);
 }
 
-function sendBtnStyle(disabled: boolean): React.CSSProperties {
-  return {
-    background: disabled ? "#1e293b" : "#1d4ed8",
-    border: "none",
-    color: disabled ? "var(--text-disabled)" : "#fff",
-    padding: "0.4rem 0.9rem",
-    borderRadius: "0.375rem",
-    cursor: disabled ? "not-allowed" : "pointer",
-    fontFamily: "monospace",
-    fontSize: "0.8rem",
-    flexShrink: 0,
-  };
+function convoRowClass(active: boolean): string {
+  return cx(styles.convoRow, active && styles.convoRowActive);
 }
 
-const styles: Record<string, React.CSSProperties> = {
-  page: {
-    display: "flex",
-    height: "100%",
-    overflow: "hidden",
-  },
-  sidebar: {
-    width: "260px",
-    flexShrink: 0,
-    borderRight: "1px solid #1e293b",
-    display: "flex",
-    flexDirection: "column",
-    // No overflow here — keeps the picker dropdown from being clipped
-  },
-  sidebarList: {
-    flex: 1,
-    overflowY: "auto" as const,
-    padding: "0 0.5rem 0.75rem",
-  },
-  sidebarHeaderRow: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: "0.75rem 0.75rem 0.5rem",
-    flexShrink: 0,
-  },
-  sidebarHeader: {
-    color: "var(--text-muted)",
-    fontSize: "0.65rem",
-    textTransform: "uppercase" as const,
-    letterSpacing: "0.08em",
-  },
-  picker: {
-    position: "absolute" as const,
-    top: "calc(100% + 0.3rem)",
-    left: 0,
-    width: "220px",
-    background: "#0f172a",
-    border: "1px solid #1e293b",
-    borderRadius: "0.4rem",
-    boxShadow: "0 6px 20px rgba(0,0,0,0.5)",
-    zIndex: 50,
-    overflow: "hidden",
-  },
-  pickerLabel: {
-    color: "var(--text-muted)",
-    fontSize: "0.62rem",
-    textTransform: "uppercase" as const,
-    letterSpacing: "0.07em",
-    padding: "0.5rem 0.75rem 0.3rem",
-  },
-  pickerEmpty: {
-    color: "var(--text-muted)",
-    fontSize: "0.75rem",
-    padding: "0.5rem 0.75rem 0.75rem",
-  },
-  pickerName: {
-    color: "var(--text-primary)",
-    fontWeight: "bold",
-    fontSize: "0.82rem",
-  },
-  pickerSub: {
-    color: "var(--text-muted)",
-    fontSize: "0.72rem",
-    marginLeft: "0.4rem",
-  },
-  pickerHex: {
-    color: "var(--text-muted)",
-    fontFamily: "monospace",
-    fontSize: "0.68rem",
-    marginLeft: "auto",
-  },
-  threadPane: {
-    flex: 1,
-    display: "flex",
-    flexDirection: "column",
-    overflow: "hidden",
-  },
-  thread: {
-    display: "flex",
-    flexDirection: "column",
-    height: "100%",
-  },
-  threadHeader: {
-    padding: "0.75rem 1.25rem",
-    borderBottom: "1px solid #1e293b",
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "0.75rem",
-  },
-  threadName: {
-    color: "#f1f5f9",
-    fontWeight: "bold",
-    fontSize: "0.95rem",
-  },
-  threadHex: {
-    color: "var(--text-muted)",
-    fontSize: "0.78rem",
-    fontFamily: "monospace",
-  },
-  deleteBtn: {
-    background: "#450a0a",
-    border: "1px solid #991b1b",
-    color: "#f87171",
-    padding: "0.2rem 0.55rem",
-    borderRadius: "0.3rem",
-    cursor: "pointer",
-    fontFamily: "monospace",
-    fontSize: "0.72rem",
-    flexShrink: 0,
-  },
-  messageList: {
-    flex: 1,
-    overflowY: "auto",
-    padding: "1rem 1.25rem",
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.6rem",
-  },
-  msgText: {
-    color: "var(--text-primary)",
-    fontSize: "0.83rem",
-    lineHeight: "1.45",
-  },
-  msgMeta: {
-    color: "var(--text-muted)",
-    fontSize: "0.68rem",
-    marginTop: "0.2rem",
-    display: "flex",
-    alignItems: "center",
-    gap: "0.3rem",
-  },
-  relayedLabel: {
-    color: "var(--text-muted)",
-    fontSize: "0.62rem",
-    textTransform: "uppercase",
-    letterSpacing: "0.06em",
-    marginBottom: "0.15rem",
-  },
-  replyConnector: {
-    width: "1px",
-    alignSelf: "stretch",
-    background: "#7c3aed",
-    opacity: 0.4,
-    marginRight: "0.5rem",
-    flexShrink: 0,
-  },
-  replyingToLabel: {
-    color: "#a78bfa",
-    fontSize: "0.62rem",
-    marginBottom: "0.2rem",
-  },
-  senderLabel: {
-    color: "#60a5fa",
-    fontSize: "0.7rem",
-    fontWeight: "bold",
-    marginBottom: "0.15rem",
-  },
-  ackPending: {
-    fontSize: "0.7rem",
-  },
-  ackOk: {
-    color: "#22c55e",
-    fontSize: "0.75rem",
-  },
-  ackErr: {
-    color: "#ef4444",
-    fontSize: "0.75rem",
-    cursor: "help",
-  },
-  compose: {
-    display: "flex",
-    gap: "0.4rem",
-    alignItems: "center",
-    padding: "0.75rem 1.25rem",
-    borderTop: "1px solid #1e293b",
-    flexShrink: 0,
-  },
-  channelSelect: {
-    background: "#1e293b",
-    border: "1px solid #334155",
-    color: "var(--text-secondary)",
-    borderRadius: "0.375rem",
-    padding: "0.4rem 0.3rem",
-    fontFamily: "monospace",
-    fontSize: "0.75rem",
-    flexShrink: 0,
-  },
-  msgInput: {
-    flex: 1,
-    background: "#1e293b",
-    border: "1px solid #334155",
-    color: "var(--text-primary)",
-    borderRadius: "0.375rem",
-    padding: "0.4rem 0.6rem",
-    fontFamily: "monospace",
-    fontSize: "0.8rem",
-    outline: "none",
-  },
-  convoName: {
-    color: "var(--text-primary)",
-    fontWeight: "bold",
-    fontSize: "0.82rem",
-    marginBottom: "0.15rem",
-  },
-  convoPreview: {
-    color: "var(--text-muted)",
-    fontSize: "0.74rem",
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    marginBottom: "0.15rem",
-  },
-  convoTime: {
-    color: "var(--text-muted)",
-    fontSize: "0.68rem",
-  },
-  empty: {
-    color: "var(--text-muted)",
-    fontSize: "0.8rem",
-    textAlign: "center",
-    padding: "2rem 0",
-  },
-  placeholder: {
-    flex: 1,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    color: "var(--text-muted)",
-    fontSize: "0.85rem",
-  },
-};
+function sendBtnClass(disabled: boolean): string {
+  return cx(styles.sendBtn, disabled && styles.sendBtnDisabled);
+}

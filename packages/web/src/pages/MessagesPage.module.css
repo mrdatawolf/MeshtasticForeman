@@ -1,0 +1,394 @@
+.page {
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+}
+
+.sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  border-right: 1px solid #1e293b;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebarList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 0.5rem 0.75rem;
+}
+
+.sidebarHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0.75rem 0.5rem;
+  flex-shrink: 0;
+}
+
+.sidebarHeader {
+  color: var(--text-muted);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.picker {
+  position: absolute;
+  top: calc(100% + 0.3rem);
+  left: 0;
+  width: 220px;
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 0.4rem;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  z-index: 50;
+  overflow: hidden;
+}
+
+.pickerLabel {
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 0.5rem 0.75rem 0.3rem;
+}
+
+.pickerEmpty {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.pickerName {
+  color: var(--text-primary);
+  font-weight: bold;
+  font-size: 0.82rem;
+}
+
+.pickerSub {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  margin-left: 0.4rem;
+}
+
+.pickerHex {
+  color: var(--text-muted);
+  font-family: monospace;
+  font-size: 0.68rem;
+  margin-left: auto;
+}
+
+.threadPane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.threadHeader {
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid #1e293b;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.threadName {
+  color: #f1f5f9;
+  font-weight: bold;
+  font-size: 0.95rem;
+}
+
+.threadHex {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-family: monospace;
+}
+
+.deleteBtn {
+  background: #450a0a;
+  border: 1px solid #991b1b;
+  color: #f87171;
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.3rem;
+  cursor: pointer;
+  font-family: monospace;
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.messageList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.msgText {
+  color: var(--text-primary);
+  font-size: 0.83rem;
+  line-height: 1.45;
+}
+
+.msgMeta {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  margin-top: 0.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.relayedLabel {
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 0.15rem;
+}
+
+.replyConnector {
+  width: 1px;
+  align-self: stretch;
+  background: #7c3aed;
+  opacity: 0.4;
+  margin-right: 0.5rem;
+  flex-shrink: 0;
+}
+
+.replyingToLabel {
+  color: #a78bfa;
+  font-size: 0.62rem;
+  margin-bottom: 0.2rem;
+}
+
+.senderLabel {
+  color: #60a5fa;
+  font-size: 0.7rem;
+  font-weight: bold;
+  margin-bottom: 0.15rem;
+}
+
+.ackPending {
+  font-size: 0.7rem;
+}
+
+.ackOk {
+  color: #22c55e;
+  font-size: 0.75rem;
+}
+
+.ackErr {
+  color: #ef4444;
+  font-size: 0.75rem;
+  cursor: help;
+}
+
+.compose {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid #1e293b;
+  flex-shrink: 0;
+}
+
+.channelSelect {
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: var(--text-secondary);
+  border-radius: 0.375rem;
+  padding: 0.4rem 0.3rem;
+  font-family: monospace;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+
+.msgInput {
+  flex: 1;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: var(--text-primary);
+  border-radius: 0.375rem;
+  padding: 0.4rem 0.6rem;
+  font-family: monospace;
+  font-size: 0.8rem;
+  outline: none;
+}
+
+.convoName {
+  color: var(--text-primary);
+  font-weight: bold;
+  font-size: 0.82rem;
+  margin-bottom: 0.15rem;
+}
+
+.convoPreview {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 0.15rem;
+}
+
+.convoTime {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+
+.empty {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-align: center;
+  padding: 2rem 0;
+}
+
+.placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+/* ── Built from state by the *Class() functions (modifiers follow their base) ── */
+
+.threadTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.msgTextRelayed {
+  color: var(--text-secondary);
+}
+
+.encrypted {
+  color: var(--text-muted);
+}
+
+.bubbleWrap {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.bubbleWrapOutgoing {
+  justify-content: flex-end;
+}
+
+.bubbleWrapIndent {
+  padding-left: 2rem;
+}
+
+.bubble {
+  max-width: 72%;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  opacity: 1;
+}
+
+.bubbleOutgoing {
+  background: #1e3a5f;
+  border-color: #2563eb;
+}
+
+.bubbleReply {
+  border-color: #7c3aed;
+}
+
+.bubbleRelayed {
+  background: #0f172a;
+  border-color: #1e293b;
+  opacity: 0.75;
+}
+
+.pickerAnchor {
+  position: relative;
+}
+
+.newBtn {
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: var(--text-secondary);
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.3rem;
+  cursor: pointer;
+  font-family: monospace;
+  font-size: 0.72rem;
+}
+
+.newBtnOpen {
+  background: #1e3a5f;
+  border-color: #3b82f6;
+  color: #60a5fa;
+}
+
+.pickerRow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  padding: 0.45rem 0.75rem;
+  border-bottom: 1px solid #0f172a;
+}
+
+.pickerRowActive {
+  background: #1e3a5f;
+}
+
+.convoRow {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  margin-bottom: 0.2rem;
+}
+
+.convoRowActive {
+  background: #1e3a5f;
+  border-color: #3b82f6;
+}
+
+.sendBtn {
+  background: #1d4ed8;
+  border: none;
+  color: #fff;
+  padding: 0.4rem 0.9rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  font-family: monospace;
+  font-size: 0.8rem;
+  flex-shrink: 0;
+}
+
+.sendBtnDisabled {
+  background: #1e293b;
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}

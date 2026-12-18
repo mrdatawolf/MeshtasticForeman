@@ -10,6 +10,7 @@ import { buildMergedNodes, lastHeardMs, resolvedLastHeard } from "../lib/mergedN
 import { formatRelativeTime } from "../lib/relativeTime.js";
 
 import { NodeDetailPanel } from "./NodeDetailPanel.js";
+import styles from "./NodesPage.module.css";
 
 import type { MergedNode } from "../lib/mergedNodes.js";
 import type { DeviceInfo, NodeInfo, MqttNode } from "@foreman/shared";
@@ -221,7 +222,7 @@ export function NodesPage({
     selectedNodeId != null ? (allMerged.find((m) => m.nodeId === selectedNodeId) ?? null) : null;
 
   return (
-    <div style={styles.page}>
+    <div className={styles.page}>
       {selectedMerged && (
         <NodeDetailPanel
           nodeId={selectedMerged.nodeId}
@@ -233,38 +234,34 @@ export function NodesPage({
           onCoverageMap={onCoverageMap}
         />
       )}
-      <section style={styles.section}>
+      <section className={styles.section}>
         {/* Title + search bar row */}
-        <div style={styles.titleRow}>
-          <h2 style={styles.sectionTitle}>
+        <div className={styles.titleRow}>
+          <h2 className={styles.sectionTitle}>
             Nodes
-            <span style={{ ...styles.badge, background: "#334155", marginLeft: "0.5rem" }}>
+            <span className={`${styles.badge} ${styles.countBadge}`}>
               {filter ? `${filtered.length} / ${totalUnique}` : totalUnique}
             </span>
             {matched.length > 0 && !filter && (
-              <span
-                style={{
-                  ...styles.badge,
-                  background: "#1e3a5f",
-                  color: "#60a5fa",
-                  marginLeft: "0.4rem",
-                  fontSize: "0.65rem",
-                }}
-              >
+              <span className={`${styles.badge} ${styles.matchedBadge}`}>
                 {matched.length} matched
               </span>
             )}
           </h2>
 
-          <div style={styles.searchWrap}>
+          <div className={styles.searchWrap}>
             <input
-              style={styles.searchInput}
+              className={styles.searchInput}
               placeholder="Search name, short name, !hex or decimal ID…"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             />
             {filter && (
-              <button style={styles.clearBtn} onClick={() => setFilter("")} title="Clear search">
+              <button
+                className={styles.clearBtn}
+                onClick={() => setFilter("")}
+                title="Clear search"
+              >
                 ✕
               </button>
             )}
@@ -272,21 +269,21 @@ export function NodesPage({
         </div>
 
         {isEmpty ? (
-          <div style={styles.emptyState}>
-            <img src={logo} alt="" style={styles.emptyLogo} />
-            <p style={styles.muted}>
+          <div className={styles.emptyState}>
+            <img src={logo} alt="" className={styles.emptyLogo} />
+            <p className={styles.muted}>
               {hiddenNodeCount > 0
                 ? `No nodes in this time range. ${hiddenNodeCount} hidden by the Last seen filter.`
                 : "No nodes seen yet."}
             </p>
           </div>
         ) : noResults ? (
-          <div style={styles.emptyState}>
-            <p style={styles.muted}>No nodes match &ldquo;{filter}&rdquo;</p>
+          <div className={styles.emptyState}>
+            <p className={styles.muted}>No nodes match &ldquo;{filter}&rdquo;</p>
           </div>
         ) : (
-          <div style={styles.tableWrap}>
-            <table style={styles.table}>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
               <thead>
                 <tr>
                   <SortableHeader col="name" label="Node" {...sharedHeaderProps} />
@@ -387,16 +384,11 @@ function SortableHeader({
   const active = sortCol === col;
   return (
     <th
-      style={{
-        ...styles.th,
-        cursor: "pointer",
-        userSelect: "none",
-        color: active ? "var(--text-primary)" : "var(--text-secondary)",
-      }}
+      className={`${styles.th} ${styles.sortable} ${active ? styles.sortableActive : ""}`}
       onClick={() => onSort(col)}
     >
       {label}
-      <span style={{ marginLeft: "0.3rem", fontSize: "0.65rem", opacity: active ? 1 : 0.7 }}>
+      <span className={`${styles.sortArrow} ${active ? styles.sortArrowActive : ""}`}>
         {active ? (sortDir === "asc" ? "▲" : "▼") : "▲▼"}
       </span>
     </th>
@@ -423,39 +415,11 @@ function SectionHeader({
   onToggle: () => void;
 }) {
   return (
-    <tr style={{ background: "#0f172a", cursor: "pointer", userSelect: "none" }} onClick={onToggle}>
-      <td
-        colSpan={colCount}
-        style={{
-          padding: "0.4rem 0.75rem",
-          fontSize: "0.7rem",
-          fontWeight: "bold",
-          letterSpacing: "0.08em",
-          textTransform: "uppercase",
-          color,
-          borderTop: "1px solid #1e293b",
-          borderBottom: "1px solid #1e293b",
-        }}
-      >
-        <span style={{ marginRight: "0.5rem", fontSize: "0.6rem", opacity: 0.7 }}>
-          {collapsed ? "▶" : "▼"}
-        </span>
+    <tr className={styles.sectionRow} onClick={onToggle}>
+      <td colSpan={colCount} className={styles.sectionCell} style={{ color }}>
+        <span className={styles.sectionCaret}>{collapsed ? "▶" : "▼"}</span>
         {label}
-        <span
-          style={{
-            marginLeft: "0.5rem",
-            background: "#1e293b",
-            borderRadius: "9999px",
-            padding: "0.1rem 0.4rem",
-            fontSize: "0.65rem",
-            color: "var(--text-muted)",
-            fontWeight: "normal",
-            letterSpacing: 0,
-            textTransform: "none",
-          }}
-        >
-          {count}
-        </span>
+        <span className={styles.sectionCount}>{count}</span>
       </td>
     </tr>
   );
@@ -481,31 +445,31 @@ function NodeRows({ merged, selectedNodeId, protoMap, onRowClick }: NodeRowsProp
   return (
     <Fragment>
       <tr
-        style={{ ...styles.tr, background: isSelected ? "#0f2a4a" : undefined, cursor: "pointer" }}
+        className={`${styles.tr} ${styles.nodeRow} ${isSelected ? styles.nodeRowSelected : ""}`}
         onClick={() => onRowClick(nodeId)}
       >
-        <td style={styles.td}>
+        <td className={styles.td}>
           <strong>{resolveNodeName(nodeId, primary, { fallback: "Unknown" })}</strong>
           {primary.shortName && primary.longName && (
-            <span style={{ ...styles.muted, marginLeft: "0.4rem" }}>({primary.shortName})</span>
+            <span className={`${styles.muted} ${styles.shortName}`}>({primary.shortName})</span>
           )}
         </td>
-        <td style={{ ...styles.td, ...styles.mono }}>{formatNodeId(nodeId)}</td>
-        <td style={styles.td}>
+        <td className={`${styles.td} ${styles.mono}`}>{formatNodeId(nodeId)}</td>
+        <td className={styles.td}>
           {isMqttOnly ? (
-            <span style={styles.mqttChip}>MQTT</span>
+            <span className={styles.mqttChip}>MQTT</span>
           ) : (
             <>
               {formatHops(mesh!.hopsAway)}
-              {mqtt && <span style={{ ...styles.mqttChip, marginLeft: "0.4rem" }}>+MQTT</span>}
+              {mqtt && <span className={`${styles.mqttChip} ${styles.mqttChipInline}`}>+MQTT</span>}
             </>
           )}
         </td>
-        <td style={styles.td}>{formatLastHeard(resolvedLastHeard(merged))}</td>
-        <td style={styles.td}>{primary.snr != null ? `${primary.snr.toFixed(1)} dB` : "—"}</td>
-        <td style={styles.td}>{hwModel(primary.hwModel, protoMap)}</td>
-        <td style={styles.td}>{formatDistance(mqtt?.distanceM ?? null)}</td>
-        <td style={{ ...styles.td, ...styles.mono }}>
+        <td className={styles.td}>{formatLastHeard(resolvedLastHeard(merged))}</td>
+        <td className={styles.td}>{primary.snr != null ? `${primary.snr.toFixed(1)} dB` : "—"}</td>
+        <td className={styles.td}>{hwModel(primary.hwModel, protoMap)}</td>
+        <td className={styles.td}>{formatDistance(mqtt?.distanceM ?? null)}</td>
+        <td className={`${styles.td} ${styles.mono}`}>
           {primary.latitude != null && primary.longitude != null
             ? `${primary.latitude.toFixed(5)}, ${primary.longitude.toFixed(5)}`
             : "—"}
@@ -513,45 +477,20 @@ function NodeRows({ merged, selectedNodeId, protoMap, onRowClick }: NodeRowsProp
       </tr>
 
       {mesh && mqtt && (
-        <tr style={{ background: "#080f1a", borderBottom: "1px solid #1e293b" }}>
-          <td
-            colSpan={8}
-            style={{
-              ...styles.td,
-              paddingLeft: "2.25rem",
-              paddingTop: "0.25rem",
-              paddingBottom: "0.3rem",
-              fontSize: "0.75rem",
-              color: "var(--text-muted)",
-            }}
-          >
-            <span style={{ color: "#34d399", fontWeight: "bold", marginRight: "0.5rem" }}>
-              ↳ MQTT
-            </span>
+        <tr className={styles.mqttRow}>
+          <td colSpan={8} className={`${styles.td} ${styles.mqttCell}`}>
+            <span className={styles.mqttLabel}>↳ MQTT</span>
             {mqtt.lastGateway && (
               <>
-                via{" "}
-                <span style={{ fontFamily: "monospace", color: "var(--text-secondary)" }}>
-                  {mqtt.lastGateway}
-                </span>
+                via <span className={styles.gateway}>{mqtt.lastGateway}</span>
                 {" · "}
               </>
             )}
             {formatLastHeard(mqtt.lastHeard)}
             {mqtt.snr != null && mqtt.snr !== 0 && ` · SNR ${mqtt.snr.toFixed(1)} dB`}
-            {mqtt.regionPath && (
-              <span style={{ marginLeft: "0.5rem", color: "var(--text-muted)" }}>
-                {mqtt.regionPath}
-              </span>
-            )}
+            {mqtt.regionPath && <span className={styles.regionPath}>{mqtt.regionPath}</span>}
             {mqtt.latitude != null && mqtt.longitude != null && mesh.latitude == null && (
-              <span
-                style={{
-                  marginLeft: "0.5rem",
-                  fontFamily: "monospace",
-                  color: "var(--text-secondary)",
-                }}
-              >
+              <span className={styles.mqttGps}>
                 · GPS {mqtt.latitude.toFixed(5)}, {mqtt.longitude.toFixed(5)}
               </span>
             )}
@@ -561,105 +500,3 @@ function NodeRows({ merged, selectedNodeId, protoMap, onRowClick }: NodeRowsProp
     </Fragment>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
-const styles: Record<string, React.CSSProperties> = {
-  page: { padding: "1.5rem 2rem" },
-  section: { marginBottom: "2rem" },
-  titleRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "1rem",
-    marginBottom: "0.75rem",
-    flexWrap: "wrap",
-  },
-  sectionTitle: {
-    fontSize: "1rem",
-    color: "var(--text-secondary)",
-    textTransform: "uppercase",
-    letterSpacing: "0.1em",
-    margin: 0,
-    display: "flex",
-    alignItems: "center",
-    flexShrink: 0,
-  },
-  badge: {
-    padding: "0.15rem 0.5rem",
-    borderRadius: "9999px",
-    fontSize: "0.75rem",
-    color: "#fff",
-    fontWeight: "bold",
-  },
-  searchWrap: {
-    position: "relative",
-    flex: 1,
-    minWidth: "200px",
-    maxWidth: "400px",
-  },
-  searchInput: {
-    width: "100%",
-    background: "#1e293b",
-    border: "1px solid #334155",
-    borderRadius: "0.375rem",
-    color: "var(--text-primary)",
-    padding: "0.3rem 2rem 0.3rem 0.6rem",
-    fontFamily: "monospace",
-    fontSize: "0.8rem",
-    boxSizing: "border-box" as const,
-    outline: "none",
-  },
-  clearBtn: {
-    position: "absolute",
-    right: "0.4rem",
-    top: "50%",
-    transform: "translateY(-50%)",
-    background: "none",
-    border: "none",
-    color: "var(--text-muted)",
-    cursor: "pointer",
-    fontSize: "0.75rem",
-    padding: "0 0.2rem",
-    lineHeight: 1,
-  },
-  muted: { color: "var(--text-muted)", fontSize: "0.85rem" },
-  tableWrap: { overflowX: "auto" },
-  table: { width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" },
-  th: {
-    textAlign: "left",
-    padding: "0.5rem 0.75rem",
-    background: "#1e293b",
-    color: "var(--text-secondary)",
-    fontWeight: "normal",
-    borderBottom: "1px solid #334155",
-    whiteSpace: "nowrap",
-    position: "sticky" as const,
-    top: 0,
-    zIndex: 1,
-  },
-  tr: { borderBottom: "1px solid #1e293b" },
-  td: { padding: "0.5rem 0.75rem", verticalAlign: "middle" },
-  emptyState: {
-    display: "flex",
-    flexDirection: "column" as const,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "4rem 2rem",
-    gap: "1.5rem",
-  },
-  emptyLogo: { width: "12rem", opacity: 0.15 },
-  mono: { fontFamily: "monospace", fontSize: "0.8rem", color: "var(--text-secondary)" },
-  mqttChip: {
-    display: "inline-block",
-    background: "#052e16",
-    color: "#34d399",
-    border: "1px solid #166534",
-    borderRadius: "0.2rem",
-    padding: "0 0.3rem",
-    fontSize: "0.65rem",
-    fontWeight: "bold",
-    verticalAlign: "middle",
-  },
-};
