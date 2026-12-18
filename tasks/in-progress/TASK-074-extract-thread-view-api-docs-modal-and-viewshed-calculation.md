@@ -1,7 +1,7 @@
 # TASK-074: Extract ThreadView, ApiDocsModal and the viewshed calculation
 
 Owner role: Implementer
-Assigned agent:
+Assigned agent: Claude (main session)
 Proposed by: Claude (large-file review)
 Proposed date: 2026-12-17
 Approved by: Patrick
