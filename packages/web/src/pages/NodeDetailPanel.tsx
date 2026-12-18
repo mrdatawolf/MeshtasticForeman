@@ -4,6 +4,7 @@
 import { formatNodeId, resolveNodeName } from "@foreman/shared";
 import { useState, useEffect, useRef } from "react";
 
+import { hwModel, useHwModelNames } from "../lib/hwModels.js";
 import { formatRelativeTime } from "../lib/relativeTime.js";
 import { useConversation, loadConversation, addOptimisticMessage } from "../store/messages.js";
 import { foremanClient } from "../ws/client.js";
@@ -25,38 +26,6 @@ interface Props {
   onMessage?: (nodeId: number) => void;
   onCoverageMap?: (nodeId: number) => void;
 }
-
-const HW_MODEL: Record<number, string> = {
-  0: "UNSET",
-  1: "TLORA_V2",
-  2: "TLORA_V1",
-  4: "TBEAM",
-  8: "T_ECHO",
-  10: "RAK4631",
-  13: "LILYGO_TBEAM_S3_CORE",
-  15: "NANO_G1",
-  43: "HELTEC_V3",
-  44: "HELTEC_WSL_V3",
-  48: "HELTEC_WIRELESS_TRACKER",
-  49: "HELTEC_WIRELESS_PAPER",
-  50: "T_DECK",
-  51: "T_WATCH_S3",
-  64: "TRACKER_T1000_E",
-  66: "WIO_E5",
-  69: "RAK11310",
-  70: "RAKWIRELESS_RAK4631",
-  71: "STATION_G2",
-  89: "TLORA_C6",
-  93: "PICOMPUTER_S3",
-  94: "HELTEC_HT62",
-  95: "HELTEC_WIRELESS_PAPER_V3",
-  99: "SEEED_WIO_TRACKER_L1",
-  100: "TLORA_T3S3",
-  101: "NANO_G2_ULTRA",
-  105: "HELTEC_V3_PLUS",
-  110: "TBEAM_S3_CORE_V2",
-  255: "PRIVATE_HW",
-};
 
 function formatLastHeard(iso: string | null) {
   return formatRelativeTime(iso);
@@ -85,6 +54,7 @@ export function NodeDetailPanel({
   onMessage,
   onCoverageMap,
 }: Props) {
+  const protoMap = useHwModelNames();
   const deviceId = devices.find((d) => d.status === "connected")?.id ?? null;
   const primary = mesh ?? mqtt!;
 
@@ -216,12 +186,7 @@ export function NodeDetailPanel({
           {/* Details grid */}
           <div className={styles.detailGrid}>
             <Detail label="Node ID" value={formatNodeId(nodeId)} mono />
-            <Detail
-              label="Hardware"
-              value={
-                primary.hwModel != null ? (HW_MODEL[primary.hwModel] ?? `#${primary.hwModel}`) : "—"
-              }
-            />
+            <Detail label="Hardware" value={hwModel(primary.hwModel, protoMap)} />
             <Detail label="Last Heard" value={formatLastHeard(primary.lastHeard)} />
             <Detail
               label="SNR"
