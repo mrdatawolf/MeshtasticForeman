@@ -1,28 +1,11 @@
 import { formatNodeId as nodeHex, resolveNodeName } from "@foreman/shared";
 
+import { hwModel, useHwModelNames } from "../../lib/hwModels.js";
 import { formatRelativeTime } from "../../lib/relativeTime.js";
 
 import { popupActionBtnClass, styles } from "./popupStyles.js";
 
 import type { NodeInfo, MqttNode } from "@foreman/shared";
-
-const HW_MODEL: Record<number, string> = {
-  0: "UNSET",
-  4: "TBEAM",
-  8: "T_ECHO",
-  10: "RAK4631",
-  13: "LILYGO_TBEAM_S3_CORE",
-  43: "HELTEC_V3",
-  48: "HELTEC_WIRELESS_TRACKER",
-  49: "HELTEC_WIRELESS_PAPER",
-  50: "T_DECK",
-  51: "T_WATCH_S3",
-  64: "TRACKER_T1000_E",
-  66: "WIO_E5",
-  95: "HELTEC_WIRELESS_PAPER_V3",
-  99: "SEEED_WIO_TRACKER_L1",
-  255: "PRIVATE_HW",
-};
 
 function formatLastHeard(iso: string | null): string {
   return formatRelativeTime(iso, "never");
@@ -51,6 +34,7 @@ export function MeshPopup({
   onRefreshTerrain,
   terrainRefreshing,
 }: MeshPopupProps) {
+  const protoMap = useHwModelNames();
   return (
     <div className={styles.popup}>
       <div className={styles.name}>
@@ -79,7 +63,7 @@ export function MeshPopup({
         {node.hwModel != null && (
           <>
             <span className={styles.label}>Model</span>
-            <span>{HW_MODEL[node.hwModel] ?? `#${node.hwModel}`}</span>
+            <span>{hwModel(node.hwModel, protoMap)}</span>
           </>
         )}
 
@@ -145,6 +129,7 @@ export function MqttPopup({
   onRefreshTerrain?: () => void;
   terrainRefreshing?: boolean;
 }) {
+  const protoMap = useHwModelNames();
   return (
     <div className={styles.popup}>
       <div className={styles.name}>
@@ -172,7 +157,7 @@ export function MqttPopup({
         {node.hwModel != null && (
           <>
             <span className={styles.label}>Model</span>
-            <span>{HW_MODEL[node.hwModel] ?? `#${node.hwModel}`}</span>
+            <span>{hwModel(node.hwModel, protoMap)}</span>
           </>
         )}
 
